@@ -4,7 +4,7 @@ title: 'A ripe status: the deliberation is finished and the seed waits to become
 status: captured
 type: decision
 created_at: 2026-12-02T18:30:21.251079+00:00
-updated_at: 2026-12-02T18:30:29.840233+00:00
+updated_at: 2026-12-02T18:34:30.873749+00:00
 tags:
   - status
   - lifecycle
@@ -51,3 +51,24 @@ Error: .../.seeds/seeds/<id>.md: line 4: field 'status': status is a closed set 
 
 1. Does a `ripe` seed become `resolved` when its beads are filed, or when they ship? The resolve-seeds-from-beads skill resolves on shipped code today.
 2. Should the "Promote to a bead" choice in `/seeds:tend` set `ripe` first?
+
+## 2026-12-02: does resolved mean "discussion over" or "implemented"? (not ruled)
+
+Ryan, verbatim: "I feel like a resolved seed represents a seed that needs no further discussion, but it doesn't necessarily mean that a seed has been implemented? this is that fuzzy border between "design" and "spec" and "implementation". Perhaps we've been misusing "resolved" to indicate "implemented" and I wonder if those are two different things."
+
+What the code and the store say (measured 2026-12-02):
+
+- The definition in `src/seeds/models.py:21` is "Reached a conclusion". That is a design meaning.
+- The resolve-seeds-from-beads skill resolves a seed only after its work is found in shipped code. That is an implementation meaning.
+- This store has 165 resolved seeds. 72 have no resolution text. Of the 93 that have one, 65 cite shipped code or a commit, and 12 cite only a ruling or a decision (keyword count, approximate). Practice has moved toward "implemented".
+- seeds-baqe already says: "The implementation view is beads, not seeds."
+
+Three separate facts are in play: (1) the discussion is over, (2) the work is specified as beads, (3) the work shipped. Beads already tracks (3).
+
+Directions:
+
+(a) resolved means "discussion over". `ripe` is the step between the ruling and the beads, and filing the beads moves a seed from ripe to resolved (this answers seeds-xzv1 with "when filed"). Whether it shipped is read from beads through the `Source:` lineage. The resolve-seeds-from-beads skill changes from a status gate to a reconciliation pass that appends what shipped. Cost: a seed whose bead never ships looks finished in seeds, so a view that joins seeds to bead status is needed (greenhouse could show it). Today's sweep found 5 of 10 seeds whose build differed from the plan, and that capture must keep a trigger.
+
+(b) resolved means "implemented", as practice has it now. `ripe` covers the time from ruling to shipping. Seeds stays one board through implementation. Cost: seeds tracks a fact that beads owns, and the verification sweep stays necessary to keep the two in agreement.
+
+Lean (the agent's, not Ryan's): (a).
