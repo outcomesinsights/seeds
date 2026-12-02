@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-02T22:22:19.500618+00:00
+updated_at: 2026-12-02T22:48:50.880452+00:00
 tags:
   - status
   - lifecycle
@@ -189,3 +189,25 @@ Accepted: a fixed `## Open questions` heading with one list item per question, a
 **Audit.** `seeds doctor` gains a conformance section with counts and a Fix command for each: resolved seeds that are blocked, unattached question seeds, `exploring` seeds to remap, open seeds whose body holds a ruling, `trellis` tags to move. It reports. It changes nothing.
 
 **Release order.** (1) A reader release that accepts `marks`, the `supersedes` link and its inverse, and reads `exploring` as `captured`. greenhouse's `KNOWN_KEYS` updates at the same time. (2) The flake pin moves on every host. (3) The writer release: the new commands, the migrations and the guidance.
+
+## 2026-12-02: second Khan review of the complete proposal
+
+12 concerns were raised: 6 to fix, 6 to note, and 3 not pressing (in seeds-jyxt, deferred). The parent session re-ran three findings and they reproduced (`claude_stuff/khan2-phase4-20261202-144808.log`). Verifier logs: `claude_stuff/khan2-verify-{gate,migrate,plan}-20261202-1437*.log`.
+
+### Fix
+
+1. **"Answered = item moved under a RULED note" is the opposite of what agents do.** In the git history of all 73 seeds with the exact heading, an item was removed or moved 0 times. 10 of the 30 open seeds with the heading already have a RULED or Settled heading below the list (re-run). The tend skill teaches `seeds update --append` with `RULED YYYY-MM-DD:`, and `--append` cannot move an item. So the gate would refuse answered seeds, and the override would become routine. Smallest fix: an item counts as answered when a dated RULED heading follows the list, or the answer is marked on the item in a form `--append` can produce. Needs a ruling.
+2. **The exact heading covers 23% of real open-question sections.** 30 of 133 open seeds with an open-question list use `## Open questions`. 103 use variants: `## Open question` 11, `## Not ruled. Directions` 6, `## Not ruled` 5, and 78 distinct headings in all (re-run). The gate cannot see the rest. The doctor pile "open seeds whose body holds a ruling", with `seeds resolve` as its Fix, would resolve 87 seeds that hold open items under a variant heading. Smallest fix: that pile prints `seeds show <id>`, not a resolve command. The gate matches case-insensitively and accepts the singular. A doctor pile lists variant headings to rename.
+3. **Three resolve paths skip the gate.** `seeds answer` resolves a question seed with open children (demonstrated). `seeds trellis` writes the target file before it sets the status (demonstrated). The supersedes link names no gate. 13 terminal seeds are blocked today, and 15 terminal seeds hold items under the exact heading. Smallest fix: one gate helper, called before any file write, on resolve, trellis, answer and supersedes.
+4. **"Read `exploring` as `captured`" silently migrates seeds during the release window.** In a patched copy, an ordinary `seeds update` rewrote `status: exploring` as `captured` with a new `updated_at`, and `seeds explore` wrote `exploring` back. 12 of 27 exploring seeds were edited in the last 30 days. Smallest fix: the reader release keeps `exploring` as a distinct status that round-trips unchanged and only filters treat it as captured. The remap happens only in the writer-release migration, with `touch=False`.
+5. **The new candidates pile is mostly incidental mentions.** Seeds repo: 44 of 48 pile seeds are prose matches. code_set_catalog: 95 of 108. 4 are abandoned seeds. A hand check found 5 of 6 prose mentions incidental. The 2026-09-30 sweep already appended 4 notes from mention-only beads. Smallest fix: the pile uses `Source:` evidence only (4 and 13 seeds, all plausible), excludes abandoned seeds, and compares the bead's close date with a "shipped as" note already in the body rather than with `resolved_at`.
+6. **The trellis migration must not key on the tag.** 4 of 16 `trellis`-tagged seeds are not trellises (habituate-26.1, .1.1, .1.2, habituate-ylw). Their bodies discuss trellis promotion. Re-run: 12 of 16 carry the command's "Recorded as a trellis in" resolution. Smallest fix: key the migration on that resolution text. The doctor lists the other 4.
+
+### Note
+
+- **Stale question seeds block 41 open parents.** Their 72 question seeds have a median age of 128 days. The doctor list does not name them. Add a doctor pile with `seeds answer` or `seeds abandon` as the Fix, and have the refusal print the blocking IDs.
+- **Deferred children block a parent.** 8 parents are blocked only by deferred children (clc-1, csc-153, csc-3aog, csc-cs7p, habituate-26, icd10cm-1, ohdsi-supplemental-vocabs-16, csc-3aog.1). The proposal must say whether a deferred child blocks.
+- **Reopen must move the old resolution into the dated note and clear the field.** Today 3 of 1,380 open seeds show a resolution that is no longer in force (hm-6tp is a real reopen).
+- **More docs teach the old model.** `docs/storage-format.md:273`, `docs/working-with-seeds.md:176`, this repo's `CLAUDE.md:18,76`, and `~/.config/home-manager/docs/claude-md-reference.md:266`. Agents ran `seeds explore <id>` 20 times in the last 30 days. Keep `seeds explore` as a refusing stub that names the reopen verb.
+- **`marks` must join 8 independent field lists** (FIELD_ORDER, the record class, the writer, `_COMPARED_FIELDS`, `record_to_dict`, and others). No test ties them together. Add one test that checks every field in FIELD_ORDER appears in export and in the compared fields.
+- **greenhouse (owns it).** Its reader refuses unknown keys, so the first `marks` write in a store it reads turns every page into HTTP 500 (demonstrated). No greenhouse bead or seed covers this. A `supersedes` link is safe there.
