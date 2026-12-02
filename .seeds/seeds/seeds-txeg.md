@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-02T19:10:39.490173+00:00
+updated_at: 2026-12-02T20:07:36.537062+00:00
 tags:
   - status
   - lifecycle
@@ -61,3 +61,34 @@ These tags restate a status: `ruled` and `decided` mean resolved, `needs-ruling`
 - Resolution markers set by a command and never changed afterwards: `trellis` (exists) and "asks for work" (seeds-g885).
 - A relationship for replacement (supersedes), because a ruling that reverses an earlier ruling is common.
 - Unaddressed so far: a condition for revisiting a decided wait, and how to rule a seed that holds several questions.
+
+## 2026-12-02: round 2. Is there any point to exploring? Would guidance make state reliable?
+
+Ryan, verbatim: "Based on item one, is there any point for exploring? It seems like state isn't well maintained. Are you thinking that guidance would make this more reliable? For item two, I think I'd like to see this table redrawn with with your proposed approach to each dimension."
+
+### Measured
+
+- No behavior reads `exploring`. In the code it is a display symbol (`src/seeds/cli.py:1032`, `src/seeds/prime.py:412`), a count and a list in `prime --full`, and winnow treats it the same as captured (`src/seeds/winnow.py:295`). `seeds ready` lists captured seeds only.
+- Of the 30 exploring seeds on titan, 17 have not been updated in more than 45 days, 9 in 15 to 45 days, and 4 in the last 14 days. The status says "actively being developed", which is false for most.
+- 40 captured seeds were updated in the last 14 days after their creation day. That is 10 times as many as the exploring seeds updated in the same period. Activity shows in `updated_at`, not in the status.
+
+### Analysis (agent, not ruled): two kinds of state
+
+- An EVENT state is set at a moment and stays true afterwards: captured (created), resolved (ruled), abandoned (dropped), deferred (decided "not now"), `trellis`. A command or a clear moment sets it, and nobody has to maintain it.
+- A CONDITION state describes something ongoing and is true only while it lasts: exploring ("being worked on now"), needs-ruling, ripe, implemented. Someone must remove it when the condition ends, and the data shows that nobody does (17 of 30 exploring seeds stale, 10 of 11 needs-ruling tags false).
+- Guidance helps event states, because an agent acts at the moment of the event (the ruling arrives in the same turn). Guidance does not keep a condition state true, because nothing triggers its removal. So seeds should store only event states. Condition states should be inferred from evidence (`updated_at`, git, beads), and greenhouse is the natural place for that.
+- That puts `exploring` with the inferred states. "Being worked on" is recency. "Never looked at" (the inbox of seeds-baqe) is a seed whose `updated_at` equals its `created_at`.
+
+### The table, with a proposed approach for each dimension (not ruled)
+
+| Dimension                     | Agent tags today                 | Proposed approach                                                                                                                                                    | Kind                |
+| ----------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Deliberation outcome          | ruled, decided                   | Status: captured, deferred, resolved, abandoned. Guidance: resolve in the turn the ruling arrives. resolve-seeds-from-beads stops gating resolution on shipped code. | event, stored       |
+| Activity                      | exploring                        | Retire `exploring` as an assigned status. greenhouse infers "active" and "inbox" from `updated_at` and git.                                                          | condition, inferred |
+| Waiting on a person's ruling  | needs-ruling                     | An open question seed (`seeds ask`). `seeds questions` already lists them, and greenhouse can show "rulings owed".                                                   | event, stored       |
+| Several questions in one seed | RULED and STILL OPEN headings    | Guidance: one ruling per seed. Split the questions into question seeds; the parent is blocked until all are answered (exists).                                       | structure           |
+| What the decision produces    | trellis-candidate, backlog       | Fixed tags set by a command at resolution: `trellis` (exists) and asks-for-work (new flag on `seeds resolve`).                                                       | event, stored       |
+| Replacement                   | superseded, corrects-N           | A new link type, supersedes. Setting it resolves the older seed with a resolution that names the newer one.                                                          | event, stored       |
+| Decided to wait               | waiting-upstream, "revisit when" | `seeds defer` takes a reason that states the revisit condition. winnow already reports old deferrals.                                                                | event, stored       |
+| Who ruled                     | ryan, mark, ruled-by-ryan        | Free tags or the resolution text. No change.                                                                                                                         | metadata            |
+| Work progress                 | ripe, implemented, shipped       | Outside seeds. greenhouse infers from beads (seeds-g885).                                                                                                            | condition, inferred |
