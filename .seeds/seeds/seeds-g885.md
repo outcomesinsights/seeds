@@ -4,7 +4,7 @@ title: 'A ripe status: the deliberation is finished and the seed waits to become
 status: captured
 type: decision
 created_at: 2026-12-02T18:30:21.251079+00:00
-updated_at: 2026-12-02T19:01:36.345869+00:00
+updated_at: 2026-12-02T19:10:39.629951+00:00
 tags:
   - status
   - lifecycle
@@ -17,6 +17,9 @@ relationships:
   - target_id: seeds-zgkc
     rel_type: questioned-by
     created_at: 2026-12-02T18:30:29.839191+00:00
+  - target_id: seeds-txeg
+    rel_type: relates-to
+    created_at: 2026-12-02T19:10:39.489393+00:00
 ---
 
 ## RULED 2026-12-02 (Ryan, relayed by the greenhouse session greenhouse-c3)
