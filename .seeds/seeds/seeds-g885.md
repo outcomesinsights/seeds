@@ -4,7 +4,7 @@ title: 'A ripe status: the deliberation is finished and the seed waits to become
 status: captured
 type: decision
 created_at: 2026-12-02T18:30:21.251079+00:00
-updated_at: 2026-12-02T18:54:04.944008+00:00
+updated_at: 2026-12-02T19:01:36.345869+00:00
 tags:
   - status
   - lifecycle
@@ -108,3 +108,38 @@ What this means for the question (agent analysis, not ruled):
 1. The practice agrees with Ryan's direction: resolved = discussion over.
 2. The practice also answers "does the decision ask for work?" with tools seeds already has: a tag and the `deferred` status, and no new status. It works without beads. In that practice, beads take the place of the build plan document.
 3. Cost of that practice: `deferred` means two things, "not now" and "queued work", and only the tag separates them. In seeds-baqe's board, deferred is the backlog column, which mixes the two.
+
+## 2026-12-02: fourth round. Prior art for a fixed tag
+
+Ryan asked whether any tag is already used in a permanent, fixed way, and how trellis is recorded. He also said, verbatim: "for greenhouse matching, currently let's assume that beads exists and is used. We might need to have each seeds implementation kind of in a given repo explain how it is tracking seats, because it does sound like Mark has documents that are tracking seats, which Greenhouse would be able to read from as well, but I'm not looking to build that just yet."
+
+So for now, greenhouse matches a decision to its work through beads. A later option is a per-repo statement of how that repo tracks the work that seeds ask for (beads, or plan documents), which greenhouse could read. It is not to be built yet.
+
+### Trellis is the prior art
+
+`seeds trellis <id> --to <file> --as "<principle>"` (`src/seeds/cli.py:1650`) does three things: it appends a bullet that cites the seed to the target file, writes a resolution that names the file, adds the tag `trellis`, and resolves the seed (unless `--no-resolve`). The tag is set by a command at resolution and is never removed. Across titan's stores 16 seeds carry it (habituate 6, code_set_catalog 4, code_collector 2, vocabulary_formats 2, epc 1, seeds 1).
+
+### Agents also invented state tags with no command behind them
+
+Survey of 2,640 seeds in every store on titan, 2026-12-02 (`seeds export --json` per store). Counts are seeds with the tag, by status:
+
+```
+ruled              20 captured  20 resolved
+decided             7 captured   6 resolved
+needs-ruling       10 resolved   1 abandoned
+superseded          1 captured  19 resolved
+trellis-candidate  15 captured   4 resolved  1 abandoned
+backlog             4 captured   3 deferred  1 resolved
+implemented         3 captured
+shipped             3 resolved
+```
+
+- 20 seeds in 6 repos carry `ruled` and are still captured (code_collector 9, gator 6, home-manager 2, and one each in code_set_catalog, icd10cm and outcomesinsights.github.io). That is a hand-made "ripe": agents marked a ruling and left the seed open.
+- 10 of 11 `needs-ruling` seeds are resolved (9 in icd10cm). Nobody removed the tag after the ruling, so it now says something false.
+- 3 seeds carry `implemented` and are still captured.
+
+### What this says (agent analysis, not ruled)
+
+A tag that describes a state that later changes goes stale, because nothing removes it. A tag that a command sets at resolution, and that states a fact that cannot change afterwards, stays true: `trellis` is the one example. "This decision asks for work" is that second kind: it is a fact about the decision as made. A form parallel to trellis would be a flag on `seeds resolve` that adds the tag. The name and the form are not ruled.
+
+Not ready to merge: Ryan wants at least one more round of feedback on this seed first.
