@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-02T21:49:08.150890+00:00
+updated_at: 2026-12-02T22:22:19.500618+00:00
 tags:
   - status
   - lifecycle
@@ -157,3 +157,35 @@ This records the direction. It does not authorize the build.
 - **The existing question seeds.** 307 open question seeds and the `seeds ask`, `seeds answer` and `seeds questions` commands exist. Options: keep them as they are, stop recommending them in prime, or convert open ones into the parent's body.
 - **The resolve gate.** Khan finding A (resolve ignores the blocked rule) now applies to body questions: should `seeds resolve` refuse while the body lists an open question?
 - **The marker field.** Its name (for example `marks`), whether its values are a closed set (trellis, asks-for-work), and the move of the 16 existing `trellis` tags into it. It is a format change, so it ships with the reader release that Khan finding D requires.
+
+## RULED 2026-12-02 (Ryan): the agent's recommendations for round 4
+
+Ryan, verbatim: "let's assume your recommendations and have kahn review it one more time"
+
+Accepted: a fixed `## Open questions` heading with one list item per question, answered by moving the item under a dated RULED note; `seeds resolve` refuses while that list has an item, with an override flag; `seeds ask`, `answer` and `questions` stay but prime stops recommending them; old question seeds wait for the doctor audit; the marker field is named `marks` with a closed set (`trellis`, `asks-for-work`); the 16 `trellis` tags move into it without touching `updated_at`; it ships in the reader-first release.
+
+## The complete proposal, as of 2026-12-02 (for the second Khan review)
+
+**Statuses.** seeds stores deliberation states only: captured, deferred, resolved, abandoned. `exploring` is retired. Existing `exploring` seeds are remapped to `captured`, written with `save(touch=False)`.
+
+**Meanings.** `resolved` = the discussion is over. Agents resolve in the turn the ruling arrives. Ripe, active, inbox and implemented are not stored. greenhouse infers them (from `updated_at`, git and beads) and adapts its own inference and default view.
+
+**Reopen.** One verb returns a deferred or resolved seed to `captured` and appends a dated note. It replaces `seeds explore` in winnow, tend, prime and the README.
+
+**Open questions.** Written in the seed's body under a fixed heading `## Open questions`, one list item per question. A question is answered by moving its item under a dated RULED note. `seeds resolve` refuses while the list has an item (override flag). `seeds ask`, `seeds answer` and `seeds questions` stay. Prime stops recommending them.
+
+**Resolve gate.** `seeds resolve` and `seeds trellis` also refuse when `is_blocked` (an open child or an open question seed), with the same override.
+
+**Markers.** A new frontmatter field `marks`, a closed set: `trellis` (set by `seeds trellis`) and `asks-for-work` (set by a new flag on `seeds resolve`). The 16 existing `trellis` tags move into it with `touch=False`. Markers are never removed by `seeds update --tags`.
+
+**Supersedes.** A new link type `supersedes` (with its inverse). Linking resolves the older seed if it is open. If the older seed is already terminal, the command appends a dated SUPERSEDED note and leaves `resolution` alone.
+
+**Defer.** `seeds defer` takes a reason, stored as a dated body line, that states the revisit condition.
+
+**Guidance.** Prime and the skills give, for each status and marker, an example of when to set it and when not to.
+
+**resolve-seeds-from-beads.** It no longer resolves. `seeds candidates` gains a pile of terminal seeds whose citing bead closed after `resolved_at`. The skill appends a dated "shipped as" note to those.
+
+**Audit.** `seeds doctor` gains a conformance section with counts and a Fix command for each: resolved seeds that are blocked, unattached question seeds, `exploring` seeds to remap, open seeds whose body holds a ruling, `trellis` tags to move. It reports. It changes nothing.
+
+**Release order.** (1) A reader release that accepts `marks`, the `supersedes` link and its inverse, and reads `exploring` as `captured`. greenhouse's `KNOWN_KEYS` updates at the same time. (2) The flake pin moves on every host. (3) The writer release: the new commands, the migrations and the guidance.
