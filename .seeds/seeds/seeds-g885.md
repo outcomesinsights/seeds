@@ -4,7 +4,7 @@ title: 'A ripe status: the deliberation is finished and the seed waits to become
 status: captured
 type: decision
 created_at: 2026-12-02T18:30:21.251079+00:00
-updated_at: 2026-12-02T18:39:28.225065+00:00
+updated_at: 2026-12-02T18:54:04.944008+00:00
 tags:
   - status
   - lifecycle
@@ -90,3 +90,21 @@ Agent feedback for this round:
 2. Evidence of "implemented" is more durable in git than in beads: commits and merge branches name the bead. Evidence of "ripe" needs the bead to exist.
 3. An outbound pointer on the seed ("Beads: x, y", or an issue URL for a user without beads) records where the decision went without tracking status. It would survive a wiped beads database and works with any tracker.
 4. The inference needs a home outside seeds. greenhouse reads both stores.
+
+## 2026-12-02: third round. How the other known seeds user goes from a decision to a build
+
+Ryan, verbatim: "the one thing I cannot figure out how to answer is whether or not a seed has some way of indicating that it requires implementation or suggests the need for in implementation to make it a little bit more watered down and less prescriptive I don't know. do you think that a seed should record the decision asks for work? I like that phrasing, by the way. I think m having seeds rely on beads is a misstep. so having a pointer from a seed to beads is not necessarily what we were looking to do."
+
+So: inference of ripe and implemented belongs to greenhouse, and a pointer from a seed to beads is out (seeds must not depend on beads).
+
+Measured 2026-12-02 in the store of the other known seeds user. It is a private repo, so this note gives only its general practice. That store holds 653 seeds and no beads: 495 resolved, 131 captured, 27 deferred, 0 exploring. 441 are type `decision`.
+
+- **resolved means "decided".** 389 of the 495 resolutions are a stock line: "Decided; the seed's content records the decision" (243) or "Recorded." (146). The user's helper script resolves a decision seed when it is created. Only a handful of resolutions say "Built".
+- **"Asks for work" is a separate seed, not a field on the decision.** A work item is a seed tagged `backlog` with status `deferred`, and the backlog is the list of deferred seeds. 34 seeds carry the tag: 24 are deferred (waiting) and 10 are resolved. A resolved backlog seed says "Built <date>: …", "Done in …", or "Ruled in <seed>". So the decision seed resolves when it is decided, and the work seed resolves when it is built.
+- **Between the decision and the code is a document layer, not seeds.** Design docs are updated in the same commit as the decision. A spec document is written "before they are built", with the open questions for the user marked inline. A build plan holds the detail, cites the seed, and marks each entry with checkboxes and BUILT <date>. The user's other two active repos have no seed store and use plan and design documents.
+
+What this means for the question (agent analysis, not ruled):
+
+1. The practice agrees with Ryan's direction: resolved = discussion over.
+2. The practice also answers "does the decision ask for work?" with tools seeds already has: a tag and the `deferred` status, and no new status. It works without beads. In that practice, beads take the place of the build plan document.
+3. Cost of that practice: `deferred` means two things, "not now" and "queued work", and only the tag separates them. In seeds-baqe's board, deferred is the backlog column, which mixes the two.
