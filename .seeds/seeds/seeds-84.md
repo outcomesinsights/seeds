@@ -1,10 +1,12 @@
 ---
 id: seeds-84
 title: Explore why beads doesn't use MCP
-status: exploring
+status: resolved
 type: exploration
 created_at: 2026-02-13T17:40:48.388550+00:00
-updated_at: 2026-02-13T17:52:10.791129+00:00
+updated_at: 2026-12-02T20:18:49.752965+00:00
+resolved_at: 2026-12-02T20:18:49.752954+00:00
+resolution: Beads ships an MCP server but recommends CLI + hooks wherever a shell exists, citing ~1-2k vs 10-50k tokens; unchanged as of 2026-12-02. Seeds keeps CLI + prime + hooks as its integration; MCP, if ever added, is a fallback for shell-less clients. Claude Code's deferred tool schemas shrink the MCP token cost but do not change the decision.
 tags:
   - mcp
   - beads
@@ -66,3 +68,23 @@ Community solutions converge on: hooks, skills, and structured end-of-session pr
 2. **Seeds already follows the right pattern.** CLI + prime + hooks is the proven beads approach.
 3. **If seeds adds MCP, it should be secondary** — a fallback for MCP-only environments, not the primary integration.
 4. **The real opportunity is improving the CLI integration**: better hooks, better prime output, maybe a skill.
+
+## UPDATE 2026-12-02: beads' stance re-checked
+
+Checked upstream gastownhall/beads `main` (c9d5848a9, 2026-12-01) and the web. The stance has not changed.
+
+- The beads-mcp README still says, verbatim:
+
+  ```
+  For environments with shell access (Claude Code, Cursor, Windsurf), the CLI + hooks approach is recommended over MCP. It uses ~1-2k tokens vs 10-50k for MCP schemas, resulting in lower compute cost and latency.
+  ```
+
+- The MCP server is still maintained but not promoted. It gained comment and note tools in July 2026. Its commits from September to November 2026 are security fixes and dependency bumps. No deprecation is planned.
+
+- `bd setup claude` installs SessionStart hooks that run `bd prime`. It does not configure MCP.
+
+- `bd prime` now detects an active MCP server and prints a ~50-token reminder instead of the full guide.
+
+- Web sources (beads.gascity.com docs, PyPI, DeepWiki, VirtusLab) repeat the docs. None reports a change.
+
+New fact that beads' docs do not reflect: Claude Code now defers MCP tool schemas. Only tool names load at session start, and a schema loads when the tool is used. So the 10-50k figure overstates the cost in Claude Code today. The conclusion holds anyway: the CLI + prime + hooks path works, costs less, and is what beads itself uses.
