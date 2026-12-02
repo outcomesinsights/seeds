@@ -4,7 +4,7 @@ title: 'Seed walkthrough format: prose context block + AskUserQuestion chips, sc
 status: exploring
 type: decision
 created_at: 2026-08-27T13:41:42.138187+00:00
-updated_at: 2026-11-04T02:37:02.241757+00:00
+updated_at: 2026-12-02T20:11:07.183074+00:00
 tags:
   - ai-ux
   - walkthrough
@@ -159,3 +159,23 @@ UPDATE 2026-11-03 (loop closed against shipped code, seed kept open by Ryan's ru
 Efficacy: minor tweaking. The bead named `seeds suggest --open-only` for tier 3, and 0.7 had removed that command, so the skill uses `seeds search`. This was a planning miss. A better bead would have checked every command it named against `seeds --help`. The relayed rulings also conflicted with the 2026-08-27 no-trim-gate ruling, and the conflict was caught before the beads were written.
 
 Still open: Ryan has not run the live trial in a real herdr pane, and the cold-open scoping is provisional until real use. Resolve this seed after the trial and a first real tending session.
+
+## RULED 2026-12-02: discussion first, buttons only to confirm (@aguynamedryan)
+
+Ryan, verbatim, after using the 2026-11-03 skill: "I find that to be kind of a restrictive way of answering questions when we're kind of doing a discussion level thing. Kind of railroads me into decisions and doesn't provide a lot of context. is it possible to get more context and better decision prompting."
+
+Diagnosis, from the shipped skill text (commit b2f2d3b):
+
+- The skill made one AskUserQuestion call a required step for every seed. The 2026-08-27 rule "reasoning questions stay prose" survived only as a caveat under that step, so the chips won.
+- The Claude Code tool notes for AskUserQuestion say the user may see only the dialog, and that earlier text in the turn may not be on screen while it is open. The prose context block is exactly that earlier text.
+- The skill asked for a ruling straight after the context. It had no discussion step, and it did not require the agent to give its own recommendation.
+- The 2026-08-27 trial validated the format on a cluster whose answers had already shipped. Every ruling there was chip-shaped. Live deliberation is not.
+
+Ruled (Ryan approved the proposed revision and asked to build it now):
+
+1. **Discussion is the default for each seed.** Prose context, then the agent's own view with its reasons, then the open questions in plain text. End the turn and let Ryan answer freely.
+2. **Converge, then confirm.** When the discussion settles, state the proposed ruling in one line with its reason, as plain text ("Record: defer, because X. OK?"). Write nothing until Ryan agrees.
+3. **AskUserQuestion is for mechanical choices only:** the trim gate, and "Clear and continue" or "Stop" at the end of a topic. Never for a seed's open questions, and never for its disposition.
+4. **Every ruling request carries a recommendation**, as Ryan's global writing rules already require.
+
+This supersedes points 2 and 3 of "The format, as validated" above, and the AskUserQuestion half of ruling 2 of 2026-11-03.
