@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-02T20:47:39.244569+00:00
+updated_at: 2026-12-02T21:08:55.755019+00:00
 tags:
   - status
   - lifecycle
@@ -114,3 +114,30 @@ Ryan liked the round 2 proposal and asked for an adversarial review before beads
 - **C. Do not sweep "ruled" open seeds.** A hand read of 10 found 3 partial (about 30%), so a regex sweep would close about 80 of 279 seeds with an open question inside.
 - **I (lineage half, greenhouse owns).** Only 37% to 54% of closed beads carry a `Source:` line. Matching seed IDs anywhere in bead text finds 63% and 88% of resolved seeds in the seeds and code_set_catalog repos.
 - **K. `seeds update --tags` silently drops command-set markers** (demonstrated). About 15 real `--tags` uses appear in all transcripts, against 219 `--add-tag`, and 0 `trellis` tags have been lost. Smallest fix: refuse to drop a command-owned tag through `--tags`.
+
+## 2026-12-02: round 3. Ryan's response to the Khan review
+
+### Ruled by Ryan (relayed in conversation)
+
+- Existing `exploring` seeds are remapped to `captured`.
+- A reopen verb returns a seed to `captured`.
+- The migration does not change `updated_at`.
+- Greenhouse findings: Ryan is unconcerned about the empty default board (G) and greenhouse will adapt its inbox inference (J).
+- Resolved seeds that are blocked by open questions or children must be detected and called out for review. Ryan: "I wonder if it's a matter that we've actually answered those questions and just haven't marked them as answered".
+
+### Open, raised by Ryan
+
+- Is weak use of question seeds a guidance problem, or a problem with the tool?
+- An audit that brings a seeds store "up to spec": could `seeds check` give advice on what a store needs to conform to the new model?
+- Command-owned tags: keep them in tags as a reserved set, or move them to a separate field ("flags") so that tags stay fully user-defined?
+
+### Measured for this round
+
+- Agent transcripts on titan (4,095 files): `seeds ask` 152 calls, `seeds answer` 191, `seeds create --type question` 43. Agents do use `ask`. But `seeds ask` takes only the question text, one line, with `--seed` as its only option, so a question cannot carry options or analysis. In the open seeds, "not ruled" appears in 59 bodies and "open question" in 81: agents write questions with their options as sections inside the parent instead.
+- Six of the resolved-but-blocked seeds, read by hand:
+  - csc-1zrz (resolved "DECIDED (Ryan, 2026-07-25): we launch AFTER scope") is blocked by csc-hqav ("Launch scope reopened: does v1 ship read-only…"). The parent's ruling answers the question, and nobody ran `seeds answer`.
+  - csc-klk9 (resolved "SHIPPED as csc-q2hh: CodeGrammar…") is blocked by csc-cfc0 (search grammar). The shipped work probably answers it.
+  - csc-49 (resolved "with a leaning, pending Mark's input") is blocked by csc-130, a check for Mark. That question is still open.
+  - csc-230, seeds-74.1 and seeds-74.2 are blocked by questions that the parent's resolution does not address.
+    So both cases occur: some questions were answered in the parent and never marked, and some are still open. Reopening every parent automatically would reopen seeds like csc-1zrz whose question is in fact answered.
+- greenhouse today (main, 59c852b) is a filtered table over seed files. It does not read beads and infers nothing. Its reader refuses unknown frontmatter keys (`reader.py:88`).
