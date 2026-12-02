@@ -1,11 +1,13 @@
 ---
 id: seeds-151.2
 title: 'Refinement: the closer pattern only works user-initiated; agent self-invocation makes it performative'
-status: captured
+status: resolved
 type: idea
 parent: seeds-151
 created_at: 2026-05-27T18:30:55.235033+00:00
-updated_at: 2026-05-27T18:30:55.235040+00:00
+updated_at: 2026-12-02T18:27:02.357292+00:00
+resolved_at: 2026-12-02T18:27:02.357283+00:00
+resolution: 'Shipped: the feedback closer is one-turn only, because its value comes from being user-initiated (skills/feedback/SKILL.md:10; commit b100f39, bead seeds-0h8); seeds-to-beads ends with the same one-turn scope (a86ab3c, bead seeds-pfx). Efficacy: no tweaking.'
 tags:
   - feedback-pattern
   - closer

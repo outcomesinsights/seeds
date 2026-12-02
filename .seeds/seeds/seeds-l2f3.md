@@ -1,10 +1,12 @@
 ---
 id: seeds-l2f3
 title: A rename that repoints an edge onto an existing but wrong seed is invisible to check
-status: captured
+status: resolved
 type: concern
 created_at: 2026-09-12T03:54:34.806761+00:00
-updated_at: 2026-09-12T03:59:19.102511+00:00
+updated_at: 2026-12-02T18:27:01.509935+00:00
+resolved_at: 2026-12-02T18:27:01.509927+00:00
+resolution: 'Shipped as the check rule edge-repointed-onto-different-seed in src/seeds/check.py (commit b2fb61e, bead seeds-6rb). Efficacy: minor; the rule sees only the damaging commit, not history, an inherent limit recorded in the code.'
 tags:
   - check
   - relationships
@@ -128,3 +130,5 @@ checking whether the detector saw THAT instance — not reading the aggregate.
 
 **A check that cannot be pointed at a known-bad case is a check nobody can
 falsify.**
+
+UPDATE 2026-12-02: shipped as the check rule `edge-repointed-onto-different-seed` in `src/seeds/check.py` (commit b2fb61e, bead seeds-6rb), with the hm-6/hm-7 case as a test fixture in `tests/test_check_tiers.py`. Three limits remain, and the code records them beside the rule. The rule judges only the commit that does the damage, not history. It does not judge ID references in body prose. There is no "nothing to look at" marker, because the bead decided the diff itself is the signal.

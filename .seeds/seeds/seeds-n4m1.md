@@ -1,10 +1,12 @@
 ---
 id: seeds-n4m1
 title: "seeds setup claude: an honest name for installing seeds' Claude Code integration, with skills install kept as an alias"
-status: captured
+status: resolved
 type: decision
 created_at: 2026-09-30T20:10:38.030701+00:00
-updated_at: 2026-09-30T20:10:38.030701+00:00
+updated_at: 2026-12-02T18:27:00.262670+00:00
+resolved_at: 2026-12-02T18:27:00.262661+00:00
+resolution: "Shipped: seeds setup claude, with skills install as an alias; both call install_claude_integration (src/seeds/cli.py:3441-3511), --check shares doctor's detector check_plugin, README leads with it (commit 5ddb26f, bead seeds-fuiz; tests/test_setup_claude.py). Efficacy: no tweaking."
 ---
 
 **The question:** The command that installs seeds' Claude Code integration is `seeds skills install`. Once bead seeds-oiy lands, it also installs SessionStart and PreCompact hooks that inject `seeds prime`. The name then undersells what it does: an agent or user looking for "set seeds up with Claude Code" won't find it under "skills". beads names the same job `bd setup claude`.

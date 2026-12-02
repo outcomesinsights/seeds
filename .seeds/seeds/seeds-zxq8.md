@@ -1,10 +1,12 @@
 ---
 id: seeds-zxq8
 title: The supersede rule is stated, but the CLI has no light route for an in-place fact correction, and the skills still say to append corrections
-status: captured
+status: resolved
 type: question
 created_at: 2026-09-30T19:26:06.654470+00:00
-updated_at: 2026-09-30T19:56:07.116536+00:00
+updated_at: 2026-12-02T18:27:01.081754+00:00
+resolved_at: 2026-12-02T18:27:01.081746+00:00
+resolution: 'Shipped: seeds update --edit OLD NEW corrects one span in place and refuses zero or several matches (src/seeds/cli.py, commit 8ab26d3, bead seeds-5i1); prime and the winnow and resolve-seeds-from-beads skills state the correct-vs-supersede rule (commit bffcd04, bead seeds-oq2); the unsuperseded-long-body smell was retired. Efficacy: no tweaking.'
 ---
 
 **The question:** The supersede discipline is now stated in `seeds prime` and `update --help` (bead seeds-2ya, 2026-09-30): a FALSE fact is replaced in place; a position that was MOVED PAST is kept and marked `> [!SUPERSEDED] YYYY-MM-DD — <reason>`. But the CLI and the shipped skills don't make the first half practical, and the skills steer agents away from the second.
