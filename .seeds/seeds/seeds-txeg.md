@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-02T21:08:55.755019+00:00
+updated_at: 2026-12-02T21:49:08.150890+00:00
 tags:
   - status
   - lifecycle
@@ -141,3 +141,19 @@ Ryan liked the round 2 proposal and asked for an adversarial review before beads
   - csc-230, seeds-74.1 and seeds-74.2 are blocked by questions that the parent's resolution does not address.
     So both cases occur: some questions were answered in the parent and never marked, and some are still open. Reopening every parent automatically would reopen seeds like csc-1zrz whose question is in fact answered.
 - greenhouse today (main, 59c852b) is a filtered table over seed files. It does not read beads and infers nothing. Its reader refuses unknown frontmatter keys (`reader.py:88`).
+
+## RULED 2026-12-02 (Ryan): questions live in the body; markers get their own field
+
+Ryan, verbatim: "1. questions in body as they already do that 2. own field"
+
+1. **Open questions are written in the seed's body,** as agents already do ("Not ruled: (a)… (b)…" sections; 140 open seeds hold such text). Question seeds are not the mechanism for splitting a multi-question seed. This replaces item 8 of the round 2 table.
+2. **Command-set markers get their own frontmatter field,** separate from tags, so tags stay fully user-defined. `trellis` and "asks for work" are the first two markers. This replaces the tag form of item 5.
+
+This records the direction. It does not authorize the build.
+
+### Questions these rulings open (not ruled)
+
+- **Body questions need a form a tool can find.** A resolve gate, the doctor audit and greenhouse's "rulings owed" view must find open questions in a body. Free text varies ("Not ruled", "Open questions", "STILL OPEN", "TBD"). A fixed heading, for example `## Open questions`, with one list item per question, would let a tool count them. How is one marked answered: deleted, struck, or moved under a RULED note?
+- **The existing question seeds.** 307 open question seeds and the `seeds ask`, `seeds answer` and `seeds questions` commands exist. Options: keep them as they are, stop recommending them in prime, or convert open ones into the parent's body.
+- **The resolve gate.** Khan finding A (resolve ignores the blocked rule) now applies to body questions: should `seeds resolve` refuse while the body lists an open question?
+- **The marker field.** Its name (for example `marks`), whether its values are a closed set (trellis, asks-for-work), and the move of the 16 existing `trellis` tags into it. It is a format change, so it ships with the reader release that Khan finding D requires.
