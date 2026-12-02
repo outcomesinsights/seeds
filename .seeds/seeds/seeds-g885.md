@@ -4,7 +4,7 @@ title: 'A ripe status: the deliberation is finished and the seed waits to become
 status: captured
 type: decision
 created_at: 2026-12-02T18:30:21.251079+00:00
-updated_at: 2026-12-02T18:34:30.873749+00:00
+updated_at: 2026-12-02T18:39:28.225065+00:00
 tags:
   - status
   - lifecycle
@@ -72,3 +72,21 @@ Directions:
 (b) resolved means "implemented", as practice has it now. `ripe` covers the time from ruling to shipping. Seeds stays one board through implementation. Cost: seeds tracks a fact that beads owns, and the verification sweep stays necessary to keep the two in agreement.
 
 Lean (the agent's, not Ryan's): (a).
+
+## 2026-12-02: Ryan's position, second round (not settled; Ryan: "I don't feel resolved about this")
+
+Ryan, verbatim: "resolved means "discussion over", the presence of beads referencing the seed means "ripe" and "ripe" is no longer an assigned status but is instead inferred/imputed and "implemented" is a second inferred/imputed status. My only concern here is that beads has been flaky in the past and we've been willing to decimate the beads database as we saw it as "ephemeral" and felt we Could easily destroy a Beads database if it had gone wonky because we didn't truly need its history, but now we would. Also, my the only other user of seeds that I'm aware of doesn't use beads. So ripe and implemented no longer work, would not work for him. That said, I think having the notion of resolved meaning discussion is over is correct. And inference or imputation of ripe and implemented are outside of the scope of seeds. Seeds are supposed to stop when the discussion and deliberation have concluded and decisions have been reached"
+
+This position withdraws `ripe` as an assigned status. It is not yet a ruling.
+
+Measured 2026-12-02 for this round:
+
+- How reliable "a bead references this seed" is. The all-time candidates sweep found 30 open seeds that some closed bead cites. Structured `Source:` lines in notes: 5 candidates, and 5 of 5 had shipped. Prose mentions: 25 candidates, and only 5 had shipped. Most prose mentions were seed IDs used as examples or test fixtures. 27 beads put a `Source:` line in the description instead of the notes. Inference from any reference would have marked about 20 seeds ripe that were not.
+- Only 4 of 173 open seeds carry a RULED note (seeds-g885, seeds-i9y6, seeds-q0mg, seeds-dgyw). Few seeds wait open after a ruling today.
+
+Agent feedback for this round:
+
+1. A resolved seed with no beads covers two cases: a decision that waits for build work, and a decision that needs no work. The board stage of seeds-baqe ("ready for implementation") is the first case. An inference from beads cannot tell the two apart. Only the deliberation knows whether action follows.
+2. Evidence of "implemented" is more durable in git than in beads: commits and merge branches name the bead. Evidence of "ripe" needs the bead to exist.
+3. An outbound pointer on the seed ("Beads: x, y", or an issue URL for a user without beads) records where the decision went without tracking status. It would survive a wiped beads database and works with any tracker.
+4. The inference needs a home outside seeds. greenhouse reads both stores.
