@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-02T20:07:36.537062+00:00
+updated_at: 2026-12-02T20:47:39.244569+00:00
 tags:
   - status
   - lifecycle
@@ -92,3 +92,25 @@ Ryan, verbatim: "Based on item one, is there any point for exploring? It seems l
 | Decided to wait               | waiting-upstream, "revisit when" | `seeds defer` takes a reason that states the revisit condition. winnow already reports old deferrals.                                                                | event, stored       |
 | Who ruled                     | ryan, mark, ruled-by-ryan        | Free tags or the resolution text. No change.                                                                                                                         | metadata            |
 | Work progress                 | ripe, implemented, shipped       | Outside seeds. greenhouse infers from beads (seeds-g885).                                                                                                            | condition, inferred |
+
+## 2026-12-02: Khan review of the round 2 proposal
+
+Ryan liked the round 2 proposal and asked for an adversarial review before beads. Khan raised 13 concerns. 11 were substantiated, 2 were not (seed seeds-vea5, deferred). Logs: `claude_stuff/khan-verify-*-20261202-*.log` and `claude_stuff/khan-phase4-*.log` in the seeds worktree. The top three were re-run by the parent session and reproduced.
+
+### Fix (silent failure, measured)
+
+- **A. `seeds resolve` ignores the blocked rule.** It resolves a parent with an open child or open question seed, rc=0, and `seeds check` passes (re-run in /tmp, 0.7.3). 11 of 1,153 terminal seeds on titan are blocked today. Item 3 (resolve in the turn of the ruling) and item 8 (split into question seeds; "blocked until answered, which already works") rely on a gate that does not exist. Smallest fix: `resolve` and `trellis` refuse when `is_blocked`, with an escape flag; a check finding for the 11.
+- **B. Most question seeds are not attached.** 171 of 307 open question seeds (56%) have no questions edge and no dotted parent; 79 of 114 created in the last 60 days (69%). Agents use `seeds create --type question`, not `seeds ask`. Smallest fix: guidance names `seeds ask`, and `create --type question` asks for the seed it questions.
+- **H. `seeds candidates` hides resolved seeds.** 89 of 110 seeds cited by closed beads in this store go to the already-resolved pile; 48 of the 89 were resolved before their last bead closed, which becomes the normal case under item 3. The reworked skill (item 4, append what shipped) would get no input. Smallest fix: a pile for terminal seeds whose citing bead closed after `resolved_at`.
+- **E. The supersedes auto-resolve would overwrite an existing ruling.** `resolve -r` replaces `resolution` with no guard (demonstrated). 6 of 25 real superseded seeds with a resolution hold an original ruling that would be lost. Smallest fix: when the older seed is already terminal, append a dated SUPERSEDED note and leave `resolution` alone.
+- **G (greenhouse owns). The greenhouse default board goes empty.** greenhouse commit 59c852b set the default view to {exploring, ripe}. Under the proposal neither exists, so the first visit shows "0 of N" with no error (demonstrated).
+- **J (greenhouse owns the inference). The inbox test `updated_at == created_at` misses most untouched seeds.** 238 captured seeds are exactly equal and 615 are within 60 s (re-run). `seeds ask` writes a question seed twice (2 ms apart) and bumps its parent; `seeds link` and `seeds retype` bump every seed they touch. 51 hand edits in 5 stores changed a body without a stamp. A tolerance of 60 s in greenhouse, plus `touch=False` on the far end of a link, would fix most of it.
+
+### Note (smaller or loud)
+
+- **D. Version order.** A `supersedes` link or a new frontmatter key makes 0.7.3 refuse the whole store (demonstrated), and 23 repos run `seeds check` at commit. greenhouse's reader returns HTTP 500 on an unknown key. A reader without `exploring` would refuse 29 seeds in 5 stores. Order: a reader release that accepts the new values and keeps `exploring` readable, a pin bump on every host and greenhouse's key list, then the writer.
+- **F. Retiring `exploring` removes the only reopen verb.** `seeds explore` is the only command that returns a deferred or resolved seed to an open status; winnow, tend, prime and the README teach it. Keep one reopen verb that sets `captured`.
+- **M. The migration of the 29 exploring seeds must not touch `updated_at`.** Through any CLI path it would, and 5 of them would drop out of winnow's 180-day finding. Use `save(touch=False)`, as `rename_prefix` does; the gate accepts it (demonstrated).
+- **C. Do not sweep "ruled" open seeds.** A hand read of 10 found 3 partial (about 30%), so a regex sweep would close about 80 of 279 seeds with an open question inside.
+- **I (lineage half, greenhouse owns).** Only 37% to 54% of closed beads carry a `Source:` line. Matching seed IDs anywhere in bead text finds 63% and 88% of resolved seeds in the seeds and code_set_catalog repos.
+- **K. `seeds update --tags` silently drops command-set markers** (demonstrated). About 15 real `--tags` uses appear in all transcripts, against 219 `--add-tag`, and 0 `trellis` tags have been lost. Smallest fix: refuse to drop a command-owned tag through `--tags`.
