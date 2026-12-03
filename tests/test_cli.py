@@ -4436,6 +4436,61 @@ class TestSupersede:
         assert old_path.read_bytes() == old_before
         assert new_path.read_bytes() == new_before
 
+    def test_rerun_resolves_an_old_seed_left_open_by_a_crash(
+        self, cli_runner, env_with_seeds
+    ):
+        """The crash state: edge at both ends, <old> still open."""
+        _store().link("seed-test3", "seed-test2", RelationType.SUPERSEDES)
+        assert _store().get("seed-test2").status == SeedStatus.EXPLORING
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test3"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "Already superseded" not in result.output
+        old = _store().get("seed-test2")
+        assert old.status == SeedStatus.RESOLVED
+        assert old.resolution == "Superseded by seed-test3: Test Seed 3"
+        self._assert_edges("seed-test2", "seed-test3")
+        self._check_is_green(cli_runner)
+
+    def test_rerun_after_a_crash_still_runs_the_gate(self, cli_runner, env_with_seeds):
+        """seed-test1 has an open child; the edge exists but the gate still refuses."""
+        _store().link("seed-test2", "seed-test1", RelationType.SUPERSEDES)
+        path = self._path(env_with_seeds, "seed-test1")
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test1", "--by", "seed-test2"]
+        )
+
+        assert result.exit_code == 1
+        assert path.read_bytes() == before
+
+    def test_rerun_appends_the_line_a_crash_left_out(self, cli_runner, env_with_seeds):
+        """Edge at both ends, <old> closed with its own ruling, no SUPERSEDED line."""
+        self._close("seed-test2", SeedStatus.RESOLVED, "The original ruling", "Body.")
+        _store().link("seed-test3", "seed-test2", RelationType.SUPERSEDES)
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test3"]
+        )
+
+        assert result.exit_code == 0, result.output
+        old = _store().get("seed-test2")
+        assert old.resolution == "The original ruling"
+        today = now_utc().strftime("%Y-%m-%d")
+        assert old.body.rstrip("\n") == (
+            f"Body.\n\nSUPERSEDED {today} by seed-test3: Test Seed 3"
+        )
+
+        again = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test3"]
+        )
+        assert "Already superseded" in again.output
+        assert _store().get("seed-test2").body == old.body
+
     def test_a_seed_cannot_supersede_itself(self, cli_runner, env_with_seeds):
         path = self._path(env_with_seeds, "seed-test2")
         before = path.read_bytes()

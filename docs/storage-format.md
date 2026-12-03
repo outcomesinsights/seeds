@@ -470,8 +470,10 @@ older seed's status, so `seeds link --type` does not offer either type.
 abandoned older seed keeps its status and its resolution, because 6 of 25 real
 superseded seeds held an original ruling there. It gets a dated body line
 `SUPERSEDED YYYY-MM-DD by <new>: <new title>` instead. Every check runs before
-the first write. Superseding the same pair again changes nothing and exits 0,
-as `seeds link` does for an edge that exists.
+the first write. A second run on the same pair completes any step that a crash
+left out: an edge end, the resolution of a still-open older seed (gate
+included), or the `SUPERSEDED` line. When every step is done, it changes nothing
+and exits 0.
 
 **`answers` is dropped** (@aguynamedryan, ruled 2026-08-31). An earlier draft of
 this document listed `answers`/`answered-by` as a fourth and fifth string. The

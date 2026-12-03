@@ -2403,7 +2403,9 @@ def supersede(ctx: Context, old_id: str, new_id: str, allow_open: bool) -> None:
     its body instead, so the original ruling is not overwritten.
 
     Every check runs before any write. A refused supersede changes neither
-    file. Superseding the same pair again changes nothing and exits 0.
+    file. A re-run completes whatever step is missing: an edge end, the
+    resolution of an open OLD_ID, or the SUPERSEDED line. When every step is
+    already done, it changes nothing and exits 0.
     """
     store = ctx.get_store()
     old = get_seed_or_exit(store, old_id)
@@ -2414,23 +2416,28 @@ def supersede(ctx: Context, old_id: str, new_id: str, allow_open: bool) -> None:
             err=True,
         )
         sys.exit(1)
-    if any(
-        edge.target_id == old.id and edge.rel_type is RelationType.SUPERSEDES
-        for edge in new.relationships
-    ):
+    edge_done = _has_relation(new, old.id, RelationType.SUPERSEDES) and _has_relation(
+        old, new.id, RelationType.SUPERSEDED_BY
+    )
+    old_done = is_terminal(old) and _records_supersession(old, new.id)
+    if edge_done and old_done:
         click.echo(f"Already superseded: {old.id} by {new.id}. Nothing was changed.")
         return
     if not is_terminal(old) and not allow_open:
         gate_or_exit(store, old, "resolved")
 
-    try:
-        store.link(new.id, old.id, RelationType.SUPERSEDES)
-    except StoreError as exc:
-        click.echo(f"Error: {exc}", err=True)
-        sys.exit(1)
+    if not edge_done:
+        try:
+            store.link(new.id, old.id, RelationType.SUPERSEDES)
+        except StoreError as exc:
+            click.echo(f"Error: {exc}", err=True)
+            sys.exit(1)
+        # Re-read: the record now carries the superseded-by edge link wrote.
+        old = get_seed_or_exit(store, old.id)
+    if old_done:
+        click.echo(f"Superseded: {old.id} by {new.id} (the missing edge was written)")
+        return
 
-    # Re-read: the record now carries the superseded-by edge link wrote.
-    old = get_seed_or_exit(store, old.id)
     if is_terminal(old):
         date_str = now_utc().strftime("%Y-%m-%d")
         note = f"SUPERSEDED {date_str} by {new.id}: {new.title}"
@@ -2446,6 +2453,28 @@ def supersede(ctx: Context, old_id: str, new_id: str, allow_open: bool) -> None:
     store.save(old)
     click.echo(f"● {old.id}: Resolved")
     click.echo(f"  Resolution: {old.resolution}")
+
+
+def _has_relation(record: SeedRecord, target_id: str, rel_type: RelationType) -> bool:
+    """Whether ``record`` stores an edge of ``rel_type`` naming ``target_id``."""
+    return any(
+        edge.target_id == target_id and edge.rel_type is rel_type
+        for edge in record.relationships
+    )
+
+
+def _records_supersession(old: SeedRecord, new_id: str) -> bool:
+    """Whether a closed ``old`` already shows that ``new_id`` superseded it.
+
+    Either seeds supersede resolved it (the resolution names ``new_id``), or
+    it was closed before and carries a SUPERSEDED body line naming ``new_id``.
+    """
+    if old.resolution.startswith(f"Superseded by {new_id}: "):
+        return True
+    line = re.compile(
+        rf"^SUPERSEDED \d{{4}}-\d{{2}}-\d{{2}} by {re.escape(new_id)}: ", re.M
+    )
+    return line.search(old.body) is not None
 
 
 @main.command()
