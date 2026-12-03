@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 import os
@@ -48,6 +49,7 @@ from seeds.convert import (
     preview_ids,
 )
 from seeds.convert import format_report as format_conversion_report
+from seeds.gate import ALLOW_OPEN_FLAG, refusal_lines, resolution_blockers
 from seeds.gitstage import git_text
 from seeds.glean import (
     AUTO_TAG,
@@ -1189,7 +1191,7 @@ def format_seed_detail(
 
     # Check if blocked
     if store.is_blocked(record.id):
-        lines.append("  [BLOCKED by unresolved children]")
+        lines.append("  [BLOCKED by open items: see `seeds blocked`]")
 
     # Show children
     children = store.get_children(record.id)
@@ -1431,7 +1433,12 @@ def deferred(ctx: Context) -> None:
 @main.command()
 @pass_context
 def blocked(ctx: Context) -> None:
-    """Show seeds blocked by unresolved children or questions."""
+    """Show seeds held open by open children, questions or body question lists.
+
+    A child or question seed that is captured or exploring blocks. A deferred
+    one does not. An open-questions list in the body blocks until a dated
+    RULED line follows it. These are the rules the resolve gate applies.
+    """
     store = ctx.get_store()
 
     records = store.blocked()
@@ -1443,14 +1450,8 @@ def blocked(ctx: Context) -> None:
     click.echo("Blocked seeds:")
     for record in records:
         click.echo(f"  {record.id}: {record.title}")
-        # Show unresolved children
-        for child in store.get_children(record.id):
-            if not is_terminal(child):
-                click.echo(f"    ○ {child.id}: {child.title}")
-        # Show unresolved question-seeds
-        for qs in store.questions_for(record.id):
-            if not is_terminal(qs):
-                click.echo(f"    ? {qs.id}: {qs.title}")
+        for blocker in resolution_blockers(store, record):
+            click.echo(f"    {blocker.describe()}")
 
 
 # --- Status change commands ---
@@ -1544,6 +1545,27 @@ def get_seed_or_exit(store: Store, seed_id: str) -> SeedRecord:
     return record
 
 
+_ALLOW_OPEN_HELP = (
+    "Make the seed terminal even though open children, question seeds or "
+    "body question lists remain."
+)
+
+
+def gate_or_exit(store: Store, record: SeedRecord, action: str) -> None:
+    """Refuse, before any write, to end a seed that open items still hold.
+
+    The resolve gate (bead seeds-29ml, :mod:`seeds.gate`). Exits 1 with each
+    blocker, the override flag and the alternatives. ``action`` completes
+    "cannot be ...".
+    """
+    blockers = resolution_blockers(store, record)
+    if not blockers:
+        return
+    for line in refusal_lines(record, blockers, action):
+        click.echo(line, err=True)
+    sys.exit(1)
+
+
 @main.command()
 @click.argument("seed_id")
 @pass_context
@@ -1580,9 +1602,18 @@ def defer(ctx: Context, seed_id: str) -> None:
 @main.command()
 @click.argument("seed_id")
 @click.option("--resolution", "-r", help="What was decided or what happened")
+@click.option(ALLOW_OPEN_FLAG, "allow_open", is_flag=True, help=_ALLOW_OPEN_HELP)
 @pass_context
-def resolve(ctx: Context, seed_id: str, resolution: str | None) -> None:
+def resolve(
+    ctx: Context, seed_id: str, resolution: str | None, allow_open: bool
+) -> None:
     """Mark a seed as resolved.
+
+    Resolved means the discussion is over. A seed with an open child, an open
+    question seed, or an open-questions list in its body that no dated RULED
+    line follows is refused, and nothing is written. Defer or abandon the
+    child, answer the question, or pass --allow-open. A deferred child does
+    not block.
 
     A --resolution value that is exactly a seeds flag name (--force, say) is
     refused as a flag swallowed by --resolution; other text starting with "--"
@@ -1598,6 +1629,8 @@ def resolve(ctx: Context, seed_id: str, resolution: str | None) -> None:
             command=f"seeds resolve {record.id}",
         ),
     )
+    if not allow_open:
+        gate_or_exit(store, record, "resolved")
 
     record.status = SeedStatus.RESOLVED
     record.resolved_at = now_utc()
@@ -1663,6 +1696,7 @@ def abandon(ctx: Context, seed_id: str, reason: str | None) -> None:
     show_default=True,
     help="Managed section heading to find-or-create in the target file.",
 )
+@click.option(ALLOW_OPEN_FLAG, "allow_open", is_flag=True, help=_ALLOW_OPEN_HELP)
 @pass_context
 def trellis(
     ctx: Context,
@@ -1671,6 +1705,7 @@ def trellis(
     principle: str,
     no_resolve: bool,
     section: str,
+    allow_open: bool,
 ) -> None:
     """Record a matured seed as a trellis in durable context.
 
@@ -1682,6 +1717,10 @@ def trellis(
     An --as or --section value that is exactly a seeds flag name is refused as
     a swallowed flag, before the file or the seed is touched; other text
     starting with "--" is taken as written.
+
+    Resolving is gated like `seeds resolve`: open items refuse it before the
+    file or the seed is touched, unless --allow-open is passed. --no-resolve
+    skips the gate, because the seed stays open.
     """
     from seeds.trellis import append_to_managed_section
 
@@ -1695,6 +1734,8 @@ def trellis(
         section,
         SwallowCopy(option="--section", takes="the section heading", command=command),
     )
+    if not no_resolve and not allow_open:
+        gate_or_exit(store, record, "resolved")
 
     date_str = now_utc().strftime("%Y-%m-%d")
     bullet = f"- {principle} — {record.id}, {date_str}"
@@ -2045,9 +2086,15 @@ def ask(ctx: Context, question_text: str, seed_id: str) -> None:
         "file's git history and needs separate scrubbing."
     ),
 )
+@click.option(ALLOW_OPEN_FLAG, "allow_open", is_flag=True, help=_ALLOW_OPEN_HELP)
 @pass_context
 def answer(
-    ctx: Context, question_id: str, answer_text: str, append: bool, replace: bool
+    ctx: Context,
+    question_id: str,
+    answer_text: str,
+    append: bool,
+    replace: bool,
+    allow_open: bool,
 ) -> None:
     """Answer a question-seed.
 
@@ -2063,6 +2110,11 @@ def answer(
     time. Every successful answer -- first, appended, or replaced --
     re-stamps resolved_at to now, marking the moment of the latest
     resolution.
+
+    Answering resolves the question seed, so it is gated like `seeds
+    resolve`: an open child, an open question seed asking about it, or an
+    open-questions list in the new body refuses it, and nothing is written.
+    Pass --allow-open to override.
     """
     if append and replace:
         click.echo(
@@ -2089,9 +2141,16 @@ def answer(
         )
 
     if append:
-        question_seed.body = f"{question_seed.body.rstrip()}\n\n{answer_text}".strip()
+        new_body = f"{question_seed.body.rstrip()}\n\n{answer_text}".strip()
     else:
-        question_seed.body = answer_text
+        new_body = answer_text
+    if not allow_open:
+        # The gate reads the body the answer will write, so an answer that
+        # rules on the body's open questions is not refused for them.
+        gate_or_exit(
+            store, dataclasses.replace(question_seed, body=new_body), "answered"
+        )
+    question_seed.body = new_body
     question_seed.status = SeedStatus.RESOLVED
     question_seed.resolved_at = now_utc()
     store.save(question_seed)

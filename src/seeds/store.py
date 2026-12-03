@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from seeds.gate import resolution_blockers
 from seeds.idgen import (
     DEFAULT_MAX_COLLISION_PROB,
     DEFAULT_MAX_HASH_LENGTH,
@@ -480,12 +481,17 @@ class Store:
         return out
 
     def is_blocked(self, seed_id: str) -> bool:
-        """Whether unresolved children or unresolved questions hold this seed."""
-        if any(not is_terminal(child) for child in self.get_children(seed_id)):
-            return True
-        return any(
-            not is_terminal(question) for question in self.questions_for(seed_id)
-        )
+        """Whether open items hold this seed open.
+
+        The same rules as the resolve gate (:func:`seeds.gate.
+        resolution_blockers`): an open child, an open question seed, or an
+        unanswered open-questions list in the body. A deferred child or
+        question seed does not block.
+        """
+        record = self.get(seed_id)
+        if record is None:
+            return False
+        return bool(resolution_blockers(self, record))
 
     def blocked(self) -> list[SeedRecord]:
         """Every non-terminal seed that something unresolved is holding."""

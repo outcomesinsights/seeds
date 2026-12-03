@@ -1000,6 +1000,166 @@ class TestTrellisCommand:
         assert "not found" in result.output
 
 
+class TestResolveGate:
+    """The resolve gate (bead seeds-29ml): refuse before any write, on every path.
+
+    env_with_seeds gives seed-test1 a captured child, seed-test1.1.
+    """
+
+    def test_resolve_refuses_an_open_child_and_writes_nothing(
+        self, cli_runner, env_with_seeds
+    ):
+        before = (env_with_seeds / ".seeds/seeds/seed-test1.md").read_bytes()
+        result = cli_runner.invoke(main, ["resolve", "seed-test1", "-r", "done"])
+
+        assert result.exit_code == 1
+        assert "seed-test1 cannot be resolved" in result.output
+        assert "seed-test1.1 (child, captured): Child Seed" in result.output
+        assert "--allow-open" in result.output
+        assert "seeds defer <id>" in result.output
+        assert "seeds abandon <id>" in result.output
+        after = (env_with_seeds / ".seeds/seeds/seed-test1.md").read_bytes()
+        assert after == before
+
+    def test_resolve_allow_open_overrides(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(main, ["resolve", "seed-test1", "--allow-open"])
+        assert result.exit_code == 0
+        assert _store().get("seed-test1").status == SeedStatus.RESOLVED
+
+    def test_a_deferred_child_does_not_block_resolve(self, cli_runner, env_with_seeds):
+        assert cli_runner.invoke(main, ["defer", "seed-test1.1"]).exit_code == 0
+        result = cli_runner.invoke(main, ["resolve", "seed-test1"])
+        assert result.exit_code == 0
+        assert _store().get("seed-test1").status == SeedStatus.RESOLVED
+
+    def test_resolve_refuses_an_open_question_seed(self, cli_runner, env_with_seeds):
+        asked = cli_runner.invoke(main, ["ask", "Which one?", "--seed", "seed-test2"])
+        assert asked.exit_code == 0
+        result = cli_runner.invoke(main, ["resolve", "seed-test2"])
+        assert result.exit_code == 1
+        assert "(question, captured): Which one?" in result.output
+        assert "seeds answer <question-id>" in result.output
+
+    def test_resolve_refuses_an_unanswered_body_question_list(
+        self, cli_runner, env_with_seeds
+    ):
+        _store().create(
+            _record("seed-body", "Body", content="## Open questions\n\n- Which?\n")
+        )
+        result = cli_runner.invoke(main, ["resolve", "seed-body"])
+        assert result.exit_code == 1
+        assert "body line 1: ## Open questions" in result.output
+        assert "RULED YYYY-MM-DD" in result.output
+
+    def test_abandon_is_not_gated(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(main, ["abandon", "seed-test1"])
+        assert result.exit_code == 0
+        assert _store().get("seed-test1").status == SeedStatus.ABANDONED
+
+    def test_trellis_refuses_before_it_writes_the_target_file(
+        self, cli_runner, env_with_seeds
+    ):
+        target = env_with_seeds / "TRELLISES.md"
+        result = cli_runner.invoke(
+            main, ["trellis", "seed-test1", "--to", str(target), "--as", "P"]
+        )
+        assert result.exit_code == 1
+        assert "seed-test1 cannot be resolved" in result.output
+        assert not target.exists()
+        seed = _store().get("seed-test1")
+        assert seed.status == SeedStatus.CAPTURED
+        assert "trellis" not in seed.tags
+
+    def test_trellis_allow_open_overrides(self, cli_runner, env_with_seeds):
+        target = env_with_seeds / "TRELLISES.md"
+        result = cli_runner.invoke(
+            main,
+            ["trellis", "seed-test1", "--to", str(target), "--as", "P", "--allow-open"],
+        )
+        assert result.exit_code == 0
+        assert target.exists()
+        assert _store().get("seed-test1").status == SeedStatus.RESOLVED
+
+    def test_trellis_no_resolve_is_not_gated(self, cli_runner, env_with_seeds):
+        """The seed stays open, so nothing ends the discussion."""
+        target = env_with_seeds / "TRELLISES.md"
+        result = cli_runner.invoke(
+            main,
+            ["trellis", "seed-test1", "--to", str(target), "--as", "P", "--no-resolve"],
+        )
+        assert result.exit_code == 0
+        assert target.exists()
+        assert _store().get("seed-test1").status == SeedStatus.CAPTURED
+
+    def _question_with_child(self, cli_runner) -> str:
+        asked = cli_runner.invoke(main, ["ask", "Which one?", "--seed", "seed-test2"])
+        assert asked.exit_code == 0
+        q_id = asked.output.split(":")[0].split()[-1]
+        _store().create(_record(f"{q_id}.1", "Sub-question"))
+        return q_id
+
+    def test_answer_refuses_a_question_seed_with_an_open_child(
+        self, cli_runner, env_with_seeds
+    ):
+        q_id = self._question_with_child(cli_runner)
+        result = cli_runner.invoke(main, ["answer", q_id, "42"])
+        assert result.exit_code == 1
+        assert f"{q_id} cannot be answered" in result.output
+        assert f"{q_id}.1 (child, captured): Sub-question" in result.output
+        question = _store().get(q_id)
+        assert question.status == SeedStatus.CAPTURED
+        assert question.body.strip() == ""
+
+    def test_answer_allow_open_overrides(self, cli_runner, env_with_seeds):
+        q_id = self._question_with_child(cli_runner)
+        result = cli_runner.invoke(main, ["answer", q_id, "42", "--allow-open"])
+        assert result.exit_code == 0
+        assert _store().get(q_id).status == SeedStatus.RESOLVED
+
+    def test_answer_checks_the_body_it_will_write(self, cli_runner, env_with_seeds):
+        """--append keeps the body's open list, so only a ruling after it passes."""
+        store = _store()
+        store.create(
+            _record(
+                "seed-q",
+                "Which one?",
+                content="## Open questions\n\n- Which flag?\n",
+                seed_type=SeedType.QUESTION.value,
+            )
+        )
+        store.link("seed-q", "seed-test2", RelationType.QUESTIONS)
+
+        refused = cli_runner.invoke(main, ["answer", "seed-q", "Maybe.", "--append"])
+        assert refused.exit_code == 1
+        assert "body line 1: ## Open questions" in refused.output
+        assert _store().get("seed-q").status == SeedStatus.CAPTURED
+
+        ruled = cli_runner.invoke(
+            main, ["answer", "seed-q", "RULED 2026-12-02: --allow-open.", "--append"]
+        )
+        assert ruled.exit_code == 0
+        assert _store().get("seed-q").status == SeedStatus.RESOLVED
+
+    def test_blocked_lists_the_same_blockers_the_gate_refuses(
+        self, cli_runner, env_with_seeds
+    ):
+        _store().create(
+            _record("seed-body", "Body", content="## Open questions\n\n- Which?\n")
+        )
+        result = cli_runner.invoke(main, ["blocked"])
+        assert result.exit_code == 0
+        assert "seed-test1.1 (child, captured): Child Seed" in result.output
+        assert "seed-body: Body" in result.output
+        assert "body line 1: ## Open questions" in result.output
+
+    def test_blocked_omits_a_parent_whose_only_child_is_deferred(
+        self, cli_runner, env_with_seeds
+    ):
+        assert cli_runner.invoke(main, ["defer", "seed-test1.1"]).exit_code == 0
+        result = cli_runner.invoke(main, ["blocked"])
+        assert "seed-test1" not in result.output
+
+
 class TestRetypeCommand:
     """Tests for 'seeds retype' (bulk type remap, bead seeds-scq)."""
 
