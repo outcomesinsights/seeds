@@ -382,13 +382,21 @@ class Store:
 
         ``since`` keeps seeds whose ``updated_at`` is at or after it.
         ``sort_by`` is ``'created'`` or ``'updated'``; both descend.
+
+        ``status=CAPTURED`` also keeps ``exploring`` seeds. ``exploring`` is
+        retired, and until ``seeds migrate`` remaps it an exploring seed is
+        treated as captured (seeds-a8sy). ``status=EXPLORING`` still finds the
+        unmigrated ones.
         """
         if sort_by not in ("created", "updated"):
             raise ValueError(f"sort_by must be 'created' or 'updated', got {sort_by!r}")
+        wanted = {status}
+        if status is SeedStatus.CAPTURED:
+            wanted.add(SeedStatus.EXPLORING)
         out: list[SeedRecord] = []
         for record in self.records().values():
             if status is not None:
-                if record.status is not status:
+                if record.status not in wanted:
                     continue
             elif not include_terminal and record.status in TERMINAL_STATUSES:
                 continue

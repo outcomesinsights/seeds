@@ -36,6 +36,7 @@ from seeds.check import (
     check_against_git,
     check_smells,
     check_violations,
+    exploring_ids,
     format_findings,
 )
 from seeds.convert import (
@@ -67,6 +68,7 @@ from seeds.glean import (
 from seeds.history import format_history, seed_history
 from seeds.jsonexport import ExportError, export_json
 from seeds.legacy import DB_FILE, JSONL_FILE
+from seeds.migrate import TRELLIS_RESOLUTION_PREFIX, migrate_store
 from seeds.models import (
     DEFAULT_PREFIX,
     RelationType,
@@ -1888,7 +1890,7 @@ def trellis(
 
     # Back-provenance: seed -> file (the resolution names the file + date).
     record.resolution = (
-        f"Recorded as a trellis in `{target_file}` on {date_str}: {principle}"
+        f"{TRELLIS_RESOLUTION_PREFIX} `{target_file}` on {date_str}: {principle}"
     )
     # The marker, not a tag (seeds-txeg). An existing trellis tag stays put,
     # because the migration moves those. --no-resolve still sets the marker:
@@ -3036,7 +3038,11 @@ def check_cmd(smells: bool, against_git: bool, gate: bool) -> None:
     Only --gate reads that variable: a hook that runs plain `seeds check
     --against-git` ignores it, so wire the hook to --gate. A `seeds
     rename-prefix` commit is read as a rename, not as a mass deletion
-    (seeds-l80).
+    (seeds-l80). A `seeds migrate` commit is read as a migration, not as a
+    mass rewrite of status, tags and marks (seeds-a8sy).
+
+    A seed that still has the retired status `exploring` is named in a
+    notice that never affects the exit code. `seeds migrate` remaps it.
     """
     if gate:
         if smells:
@@ -3067,6 +3073,7 @@ def check_cmd(smells: bool, against_git: bool, gate: bool) -> None:
     findings = check_violations(seeds_dir) + legacy_violations
     _echo_violations(seeds_dir, findings)
     failed = bool(findings)
+    _echo_exploring_notice(seeds_dir)
 
     if against_git:
         # A comparison the operator explicitly asked for that could not run is
@@ -3104,6 +3111,18 @@ def _echo_violations(seeds_dir: Path, findings: list[Finding]) -> None:
     else:
         count = len(list(seed_files_dir(seeds_dir).glob("*.md")))
         click.echo(f"seeds check: {count} files, no violations.")
+
+
+def _echo_exploring_notice(seeds_dir: Path) -> None:
+    """Name the seeds still on the retired ``exploring`` status. Never fails."""
+    ids = exploring_ids(seeds_dir)
+    if not ids:
+        return
+    click.echo(
+        f"seeds check: notice: {len(ids)} seed(s) still have the retired status "
+        f"`exploring` ({', '.join(ids)}). Run `seeds migrate` to remap them to "
+        f"`captured`. This notice never fails the check."
+    )
 
 
 def _echo_git_comparison(comparison: GitComparison) -> None:
@@ -3179,6 +3198,7 @@ def _check_gate() -> None:
     findings += legacy_findings(legacy_activity(seeds_dir))[0]
     _echo_violations(seeds_dir, findings)
     failed = bool(findings)
+    _echo_exploring_notice(seeds_dir)
     try:
         # No HEAD~1 fallback (seeds-2g8u): a store equal to HEAD has nothing
         # to gate, and auditing the commit that already landed would refuse
@@ -3699,6 +3719,40 @@ def rename_prefix(
             f"\nRenamed {len(id_map)} file(s) under {store.files_dir}. "
             "`git status` shows the renames; `seeds check` verifies them."
         )
+
+
+@main.command("migrate")
+@pass_context
+def migrate(ctx: Context) -> None:
+    """Bring every seed in the store to the 0.8.0 vocabulary.
+
+    \b
+    - A seed with the retired status `exploring` becomes `captured`.
+    - A seed whose resolution starts with "Recorded as a trellis in" (the text
+      `seeds trellis` writes) gets the `trellis` mark and loses a `trellis`
+      tag. A `trellis` tag on any other seed stays a tag, and is listed.
+
+    updated_at does not change, because the migration is not an edit to the
+    deliberation. The command is idempotent: a second run changes 0 seeds.
+    Commit the result. `seeds check --against-git` reads it as a migration,
+    not as a mass rewrite.
+    """
+    store = ctx.get_store()
+    report = migrate_store(store)
+
+    changed = report.seeds_changed
+    click.echo(
+        f"seeds migrate: {len(changed)} seed(s) changed; updated_at left as it was."
+    )
+    sections = (
+        ("exploring → captured", report.statuses),
+        ("trellis tag → trellis mark", report.trellises),
+        ("not a trellis by resolution; left as a tag", report.tags_left),
+    )
+    for label, ids in sections:
+        click.echo(f"  {label}: {len(ids)}")
+        for seed_id in ids:
+            click.echo(f"    {seed_id}")
 
 
 @main.command("prefix")

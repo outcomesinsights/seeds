@@ -109,6 +109,7 @@ from seeds.githistory import (
     rev_exists,
     tree_files,
 )
+from seeds.migrate import migrated_copy
 from seeds.models import SeedStatus, rewrite_id_refs
 from seeds.seedfile import (
     FILE_SUFFIX,
@@ -136,6 +137,7 @@ __all__ = [
     "check_record",
     "check_smells",
     "check_violations",
+    "exploring_ids",
     "format_findings",
 ]
 
@@ -566,6 +568,23 @@ def check_violations(seeds_dir: Path, *, now: datetime | None = None) -> list[Fi
     entries, findings = _load_store(files_dir)
     findings.extend(check_corpus(entries, now=now))
     return sorted(findings, key=lambda f: (str(f.path), f.code, f.message))
+
+
+def exploring_ids(seeds_dir: Path) -> list[str]:
+    """Every seed that still carries the retired status ``exploring``, sorted.
+
+    ``seeds check`` prints these as a notice and never fails on them (seeds-a8sy).
+    0.8.0 reads ``exploring`` so that an unmigrated store keeps working, and
+    ``seeds check --gate`` runs at commit in many repos, where a failure here
+    would refuse every commit until somebody migrated.
+    """
+    files_dir = seed_files_dir(seeds_dir)
+    if not files_dir.is_dir():
+        return []
+    entries, _ = _load_store(files_dir)
+    return sorted(
+        record.id for _, record in entries if record.status is SeedStatus.EXPLORING
+    )
 
 
 def _load_store(files_dir: Path) -> tuple[list[tuple[Path, SeedRecord]], list[Finding]]:
@@ -1335,6 +1354,11 @@ def _compare(
         before = _as_renamed(before, after, rename)
         comparison.rename = (rename[0], rename[1], moved)
 
+    # A `seeds migrate` writes status, tags and marks under a frozen stamp. It
+    # is a sanctioned remap, so where the after-state is exactly what the
+    # migration makes of a seed, judge it against that (seeds-a8sy).
+    before = _as_migrated(before, after)
+
     deleted = sorted(seed_id for seed_id in before if seed_id not in after)
     changed: dict[str, list[str]] = defaultdict(list)
     for seed_id, record in before.items():
@@ -1611,6 +1635,37 @@ def _renamed_text(
         return verbatim
     old, new, known = rename
     return rewrite_id_refs(verbatim, old, new, known)[0]
+
+
+def _as_migrated(
+    before: dict[str, SeedRecord], after: dict[str, SeedRecord]
+) -> dict[str, SeedRecord]:
+    """``before``, with each ``seeds migrate`` remap the after-state shows.
+
+    Each of the two remaps is replayed per seed and only when the after-state
+    holds its result. ``status`` takes the migrated value when it now reads
+    ``captured``. ``tags`` and ``marks`` take the migrated pair when both now
+    equal it. A seed the migration has not reached yet keeps its committed
+    values, so an unmigrated store reads as unchanged. An edit that rides
+    along with a migration differs from the migrated value too, and is scored.
+    """
+    out: dict[str, SeedRecord] = {}
+    for seed_id, record in before.items():
+        current = after.get(seed_id)
+        if current is None:
+            out[seed_id] = record
+            continue
+        migrated = migrated_copy(record)
+        status = record.status
+        if migrated.status is not record.status and current.status is migrated.status:
+            status = migrated.status
+        tags, marks = record.tags, record.marks
+        same_tags = _field_value(migrated, "tags") == _field_value(current, "tags")
+        same_marks = _field_value(migrated, "marks") == _field_value(current, "marks")
+        if same_tags and same_marks:
+            tags, marks = migrated.tags, migrated.marks
+        out[seed_id] = replace(record, status=status, tags=tags, marks=marks)
+    return out
 
 
 def _sole_prefix(ids: set[str]) -> str | None:
