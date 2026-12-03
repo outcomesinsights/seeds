@@ -196,10 +196,16 @@ def open_with_ruling(records: list[SeedRecord]) -> Pile:
 
 
 def variant_headings(records: list[SeedRecord]) -> Pile:
-    """Open seeds with an open-questions heading that the gate cannot see."""
+    """Open seeds with headings that may hold open questions the gate cannot see.
+
+    The match is broad on purpose: it also catches analysis and option sections
+    labelled "(not ruled)". Narrowing it was measured to drop real question
+    sections (seeds-tl6z), so the advice asks for a look instead of a rename.
+    """
     pile = Pile(
-        "Open seeds with an open-questions heading the gate cannot see",
-        "rename the heading to ## Open questions",
+        "Open seeds with headings that may hold open questions the gate cannot see",
+        "seeds show <id>; if the section lists open questions, move them under"
+        " ## Open questions. Leave analysis and option sections as they are",
     )
     for record in records:
         if is_terminal(record):

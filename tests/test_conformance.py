@@ -203,6 +203,17 @@ class TestPiles:
         assert [i.seed_id for i in pile.items] == ["seeds-a1"]
         assert pile.items[0].detail == "line 1: ## Not ruled (+1 more)"
 
+    def test_variant_headings_advice_does_not_say_rename(self, store):
+        # The match also catches analysis sections such as "## Analysis
+        # (agent, not ruled)", so the advice asks for a look, not a rename
+        # (seeds-tl6z).
+        add(store, "seeds-a1", body="## Analysis (agent, not ruled)\nText.\n")
+        pile = next(p for p in conformance_piles(store) if "cannot see" in p.title)
+        assert [i.seed_id for i in pile.items] == ["seeds-a1"]
+        assert "may hold open questions" in pile.title
+        assert "rename" not in pile.command
+        assert "Leave analysis and option sections" in pile.command
+
     def test_no_pile_suggests_resolve(self, store):
         for pile in conformance_piles(store):
             assert "seeds resolve" not in pile.command
