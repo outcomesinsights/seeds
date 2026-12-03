@@ -39,6 +39,7 @@ from seeds.check import (
     exploring_ids,
     format_findings,
 )
+from seeds.conformance import CONFORMANCE_CAP, Pile, conformance_piles
 from seeds.convert import (
     LEGACY_EDIT_RECOVERY,
     LEGACY_RECOVERY,
@@ -2716,8 +2717,14 @@ def normalize(ctx: Context, dry_run: bool) -> None:
 
 
 @main.command()
+@click.option(
+    "--all-ids",
+    is_flag=True,
+    help=f"List every seed in the Conformance section, not the first "
+    f"{CONFORMANCE_CAP} of each pile.",
+)
 @pass_context
-def doctor(ctx: Context) -> None:
+def doctor(ctx: Context, all_ids: bool) -> None:
     """Check for issues with the seeds installation and store.
 
     Reports what is true of this project: the store is there, the prefix is
@@ -2728,6 +2735,10 @@ def doctor(ctx: Context) -> None:
     It also asks Claude Code whether the seeds plugin is installed, enabled
     and the same version as this CLI, and prints the command that fixes each
     one that is not. Those are warnings: seeds works without Claude Code.
+
+    The Conformance section lists what the store needs to match the 0.8.0
+    model, with a count, the seeds and a command for each pile. It reports
+    only: it changes nothing, and it does not change the exit status.
     """
     passed = 0
     warnings = 0
@@ -2867,6 +2878,11 @@ def doctor(ctx: Context) -> None:
         click.echo("Legacy store:")
         _echo_legacy_activity(activity, check_pass, check_warn, check_fail)
 
+    # What the store needs to match the 0.8.0 model (bead seeds-tgh2).
+    # Informational: it adds no pass, warning or failure to the totals.
+    click.echo()
+    _echo_conformance(conformance_piles(store), all_ids)
+
     # The Claude Code plugin (bead seeds-p7ns). seeds works without Claude
     # Code, so every finding here is a warning and `claude` being absent is
     # only a note: none of it may fail a gate that is about the store.
@@ -2906,6 +2922,28 @@ def doctor(ctx: Context) -> None:
     # hook. Warnings stay exit 0 -- they are advisory by design.
     if failed:
         sys.exit(1)
+
+
+def _echo_conformance(piles: list[Pile], all_ids: bool) -> None:
+    """Doctor's Conformance section: each pile's count, seeds and command."""
+    click.echo("Conformance (0.8.0 model; reports only, changes nothing):")
+    for pile in piles:
+        count = len(pile.items)
+        if not count:
+            click.echo(f"  ✓ {pile.title}: 0")
+            continue
+        click.echo(f"  • {pile.title}: {count}")
+        if pile.summary:
+            click.echo(f"      {pile.summary}")
+        shown = pile.items if all_ids else pile.items[:CONFORMANCE_CAP]
+        for item in shown:
+            click.echo(f"      {item.seed_id}  {item.detail}")
+        if len(shown) < count:
+            click.echo(
+                f"      ... and {count - len(shown)} more "
+                f"(seeds doctor --all-ids lists every one)"
+            )
+        click.echo(f"      → {pile.command}")
 
 
 def _echo_legacy_activity(
