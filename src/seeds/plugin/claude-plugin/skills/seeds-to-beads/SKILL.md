@@ -12,6 +12,7 @@ The user has deliberated a feature using seeds and now wants the agreed scope ha
 - Pre-write content. If a bead requires a file with specific content, include the content verbatim in the bead description so the executing agent doesn't have to re-design.
 - Acceptance criteria must be mechanically checkable (file exists, command exits 0, output contains string X).
 - Set explicit dependencies between beads.
+- Resolve each originating seed whose discussion is over, in the same session. See *Resolve the seed when its discussion is over* below.
 - After creating beads, land the plane: commit unstaged work into a clean tree.
 
 ## Consult before you create (default)
@@ -121,7 +122,7 @@ Context: seeds-152.5
 
 `Context:` follows the same grammar as `Source:` — label, one space, IDs joined by `, `, nothing else on the line — and sits on the line immediately after it. Omit it entirely when there is nothing to cite; there is no `Context: none`.
 
-Keeping them apart is the whole point. `Source:` is a claim that finishing this bead discharges those seeds, and a merely-cited seed must never come back as a candidate for resolution. When you are unsure which line a seed belongs on, it goes on `Context:` — an under-claimed seed costs one more pass of `resolve-seeds-from-beads`; an over-claimed one gets deliberation closed with nothing backing it.
+Keeping them apart is the whole point. `Source:` is a claim that finishing this bead discharges those seeds, and a merely-cited seed must never come back as a candidate for a SHIPPED note. When you are unsure which line a seed belongs on, it goes on `Context:` — an under-claimed seed costs one more pass of `resolve-seeds-from-beads`; an over-claimed one can get a SHIPPED note that nothing in the code backs.
 
 ### No originating seed
 
@@ -135,16 +136,32 @@ A bead with no seed behind it is unusual coming out of this skill — it means w
 
 ### This is forward-only
 
-Every bead written before this field existed carries prose lineage only, and those are most of the beads that will be resolved against for a long time. Nothing here backfills them, and no one should read a missing `Source:` as evidence about a bead's origins — it is evidence about the bead's age. `resolve-seeds-from-beads` handles that population by verifying candidates against shipped code instead; that is its job, not yours.
+Every bead written before this field existed carries prose lineage only, and those are most of the beads that will be checked against for a long time. Nothing here backfills them, and no one should read a missing `Source:` as evidence about a bead's origins — it is evidence about the bead's age. `resolve-seeds-from-beads` handles that population by verifying candidates against shipped code instead; that is its job, not yours.
 
-## Recording efficacy at resolution (suggested)
+## Resolve the seed when its discussion is over
 
-These beads close a loop that began in deliberation, so the place to learn whether they were *well-made* is when you later **resolve the originating seed(s)** — not the bead's own close reason, which reads as a success summary rather than a retrospective. When you resolve such a seed, consider adding a short, honest efficacy note to the resolution:
+`resolved` means the discussion is over, not that code shipped (ruled 2026-12-02, seeds-txeg and seeds-g885). You file beads from a seed because its discussion reached a ruling. So by the time this skill runs, the seed should already be resolved.
+
+If an originating seed is not resolved yet, and its discussion is over, resolve it in this session with the ruling:
+
+```bash
+seeds resolve <seed-id> --asks-for-work -r "<the ruling, in the user's words where you have them>"
+```
+
+- `--asks-for-work` records that the decision asks for work, which is why the beads exist.
+- The resolve gate checks the seed. It refuses a seed with a child or a question seed that is still `captured`, or an open-questions list in the body that no dated RULED line follows. A deferred child does not block. Settle each open item with the user, or record its ruling, and resolve again. Do not pass `--allow-open` to get past the gate.
+- If the discussion is not over (the beads cover part of the seed, and the rest is still open), leave the seed open and say so in your closing summary.
+
+Do not wait for the beads to close before you resolve. `resolve-seeds-from-beads` runs after they close. It appends a dated SHIPPED note to the resolved seed, and it does not resolve anything. A seed that is still open when its beads close shows up there as a ruling that may be unrecorded.
+
+## Recording efficacy after the beads ship (suggested)
+
+These beads close a loop that began in deliberation, so the place to learn whether they were *well-made* is when the work ships and `resolve-seeds-from-beads` appends its **SHIPPED note** to the originating seed(s) — not the bead's own close reason, which reads as a success summary rather than a retrospective. When you write that note, consider adding a short, honest efficacy note to it:
 
 - **Tweaking needed?** none / minor / significant — did the beads need meaningful revision during implementation?
 - **If so, was it catchable in planning?** *planning-miss* (a better bead would have caught it) vs *inherent unknown* (only discoverable by building it).
 - **What a better bead would have said** — one line, when there's a lesson worth carrying forward.
 
-Capture first, quantify later: this is a qualitative record of where planning helped or missed, not a metric. The `resolve-seeds-from-beads` skill walks this at resolution time; whether and how to formalize the note itself is still open (seeds-185).
+Capture first, quantify later: this is a qualitative record of where planning helped or missed, not a metric. The `resolve-seeds-from-beads` skill walks this when it writes the SHIPPED note; whether and how to formalize the note itself is still open (seeds-185).
 
 Do this conversion once when invoked. Do not adopt the conversion behavior as a default for subsequent turns.
