@@ -1653,18 +1653,50 @@ def reopen(ctx: Context, seed_id: str, reason: str | None) -> None:
         click.echo(f"  Reason: {reason}")
 
 
+DEFER_NEEDS_REASON = (
+    "Error: seeds defer needs -r: say when to revisit, for example: "
+    'seeds defer {seed_id} -r "revisit when the upstream release ships"'
+)
+
+
 @main.command()
 @click.argument("seed_id")
+@click.option(
+    "--reason",
+    "-r",
+    help="When to revisit the seed (required), recorded as a dated DEFERRED line",
+)
 @pass_context
-def defer(ctx: Context, seed_id: str) -> None:
-    """Defer a seed to the backlog."""
+def defer(ctx: Context, seed_id: str, reason: str | None) -> None:
+    """Defer a seed to the backlog until the condition in --reason holds.
+
+    --reason is required and says when to revisit. It is appended to the body
+    as "DEFERRED YYYY-MM-DD: <reason>" (UTC), not written to the resolution,
+    because a deferred seed is still open. Deferring a deferred seed again
+    appends another dated line. Without --reason, nothing is written, exit 2.
+
+    A --reason value that is exactly a seeds flag name is refused as a flag
+    swallowed by --reason; other text starting with "--" is recorded as written.
+    """
+    if reason is None or not reason.strip():
+        click.echo(DEFER_NEEDS_REASON.format(seed_id=seed_id), err=True)
+        sys.exit(2)
+    _reject_swallowed_flag(
+        reason,
+        SwallowCopy(
+            option="--reason", takes="the reason", command=f"seeds defer {seed_id}"
+        ),
+    )
     store = ctx.get_store()
     record = get_seed_or_exit(store, seed_id)
 
+    date_str = now_utc().strftime("%Y-%m-%d")
+    _append_to_body(record, f"DEFERRED {date_str}: {reason}")
     record.status = SeedStatus.DEFERRED
     record.resolved_at = None
     store.save(record)
     click.echo(f"◌ {seed_id}: Deferred to backlog")
+    click.echo(f"  Revisit: {reason}")
 
 
 @main.command()

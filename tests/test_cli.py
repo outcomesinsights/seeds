@@ -806,7 +806,9 @@ class TestStatusCommands:
 
     def test_defer_changes_status(self, cli_runner, env_with_seeds):
         """Verify defer changes status to deferred."""
-        result = cli_runner.invoke(main, ["defer", "seed-test1"])
+        result = cli_runner.invoke(
+            main, ["defer", "seed-test1", "-r", "revisit when it matters"]
+        )
         assert result.exit_code == 0
         assert "Deferred" in result.output
 
@@ -1030,7 +1032,12 @@ class TestResolveGate:
         assert _store().get("seed-test1").status == SeedStatus.RESOLVED
 
     def test_a_deferred_child_does_not_block_resolve(self, cli_runner, env_with_seeds):
-        assert cli_runner.invoke(main, ["defer", "seed-test1.1"]).exit_code == 0
+        assert (
+            cli_runner.invoke(
+                main, ["defer", "seed-test1.1", "-r", "revisit when it matters"]
+            ).exit_code
+            == 0
+        )
         result = cli_runner.invoke(main, ["resolve", "seed-test1"])
         assert result.exit_code == 0
         assert _store().get("seed-test1").status == SeedStatus.RESOLVED
@@ -1158,7 +1165,12 @@ class TestResolveGate:
     def test_blocked_omits_a_parent_whose_only_child_is_deferred(
         self, cli_runner, env_with_seeds
     ):
-        assert cli_runner.invoke(main, ["defer", "seed-test1.1"]).exit_code == 0
+        assert (
+            cli_runner.invoke(
+                main, ["defer", "seed-test1.1", "-r", "revisit when it matters"]
+            ).exit_code
+            == 0
+        )
         result = cli_runner.invoke(main, ["blocked"])
         assert "seed-test1" not in result.output
 
@@ -1463,11 +1475,14 @@ class TestUpdateContentGuard:
     def test_guard_still_fires_after_a_status_change(self, cli_runner, initialized_env):
         """A status change leaves the body exactly as protected as before."""
         seed_id = self._create(cli_runner)
-        assert cli_runner.invoke(main, ["defer", seed_id]).exit_code == 0
+        deferred = cli_runner.invoke(main, ["defer", seed_id, "-r", "revisit later"])
+        assert deferred.exit_code == 0
+        before = self._content_of(seed_id)
+        assert before.startswith("Original capture")
 
         result = cli_runner.invoke(main, ["update", seed_id, "-c", "wiped"])
         assert result.exit_code != 0
-        assert self._content_of(seed_id) == "Original capture"
+        assert self._content_of(seed_id) == before
 
     def test_empty_content_seed_can_be_filled_without_replace(
         self, cli_runner, initialized_env
@@ -1485,10 +1500,13 @@ class TestUpdateContentGuard:
     def test_empty_content_seed_can_be_filled_after_an_edit(
         self, cli_runner, initialized_env
     ):
-        """An edit to an empty seed does not arm the guard either."""
+        """An edit to an empty seed does not arm the guard either.
+
+        resolve, not defer: defer appends its reason to the body.
+        """
         jotted = cli_runner.invoke(main, ["jot", "A bodyless thought"])
         seed_id = _extract_jot_id(jotted.output)
-        assert cli_runner.invoke(main, ["defer", seed_id]).exit_code == 0
+        assert cli_runner.invoke(main, ["resolve", seed_id]).exit_code == 0
 
         result = cli_runner.invoke(main, ["update", seed_id, "-c", "the body"])
         assert result.exit_code == 0, result.output
@@ -4087,6 +4105,80 @@ class TestReopen:
     def test_reopen_unknown_seed(self, cli_runner, env_with_seeds):
         result = cli_runner.invoke(main, ["reopen", "seed-nope"])
         assert result.exit_code != 0
+
+
+class TestDefer:
+    """seeds defer requires a revisit condition and dates it (seeds-0aa4)."""
+
+    def _path(self, root, seed_id="seed-test1"):
+        return root / SEEDS_DIR / "seeds" / f"{seed_id}.md"
+
+    def test_defer_appends_a_dated_line_and_leaves_resolution(
+        self, cli_runner, env_with_seeds
+    ):
+        store = _store()
+        record = store.get("seed-test1")
+        record.body = "The deliberation."
+        store.save(record)
+
+        result = cli_runner.invoke(
+            main, ["defer", "seed-test1", "-r", "revisit when 2.0 ships"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "Revisit: revisit when 2.0 ships" in result.output
+        seed = _store().get("seed-test1")
+        today = now_utc().strftime("%Y-%m-%d")
+        assert seed.status == SeedStatus.DEFERRED
+        assert seed.resolution == ""
+        assert seed.resolved_at is None
+        assert seed.body.rstrip("\n") == (
+            f"The deliberation.\n\nDEFERRED {today}: revisit when 2.0 ships"
+        )
+
+    def test_deferring_again_appends_another_line(self, cli_runner, env_with_seeds):
+        for reason in ("revisit when A ships", "revisit when B ships"):
+            result = cli_runner.invoke(
+                main, ["defer", "seed-test1", "--reason", reason]
+            )
+            assert result.exit_code == 0, result.output
+
+        today = now_utc().strftime("%Y-%m-%d")
+        body = _store().get("seed-test1").body
+        assert f"DEFERRED {today}: revisit when A ships" in body
+        assert f"DEFERRED {today}: revisit when B ships" in body
+        assert body.index("A ships") < body.index("B ships")
+
+    @pytest.mark.parametrize("extra", [[], ["-r", ""], ["-r", "   "]])
+    def test_defer_without_a_reason_is_refused(self, cli_runner, env_with_seeds, extra):
+        path = self._path(env_with_seeds)
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(main, ["defer", "seed-test1", *extra])
+
+        assert result.exit_code == 2
+        assert "seeds defer needs -r: say when to revisit" in result.stderr
+        assert 'seeds defer seed-test1 -r "revisit when' in result.stderr
+        assert path.read_bytes() == before
+
+    def test_defer_refuses_a_swallowed_flag(self, cli_runner, env_with_seeds):
+        path = self._path(env_with_seeds)
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(main, ["defer", "seed-test1", "-r", "--help"])
+
+        assert result.exit_code == 1
+        assert "swallowed" in result.stderr
+        assert path.read_bytes() == before
+
+    def test_defer_passes_check(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(
+            main, ["defer", "seed-test1", "-r", "revisit when the API is stable"]
+        )
+        assert result.exit_code == 0, result.output
+
+        result = cli_runner.invoke(main, ["check"])
+        assert result.exit_code == 0, result.output
 
 
 class TestUpdateContentAndTags:
