@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-03
+
+0.7.4 is the reader release. It reads two new values in the seed files, but
+no command writes them yet. The 0.8.0 writer release will write them. A 0.7.3
+reader refuses the whole store when it finds an unknown key or link type. So
+every host must pin 0.7.4 before any host runs 0.8.0. The `exploring` status
+is unchanged: 0.7.4 reads it and writes it back as `exploring`.
+
+### Added
+
+- **seedfile:** The seed file accepts a `marks` field. A mark is a value that
+  only a command sets, and the closed set is `trellis` and `asks-for-work`. An
+  unknown mark is a read error, and the writer refuses one. `seeds show` prints
+  the marks, and `seeds export --json` gives a `marks` list, which is empty
+  when the file has none.
+  ([cda7568](https://github.com/outcomesinsights/seeds/commit/cda7568df756d125b4be7dbbd7f5031ab47944fd))
+- **seedfile:** The seed file accepts the `supersedes` and `superseded-by` link
+  types. The newer seed holds `supersedes`, and the older seed holds
+  `superseded-by`. `seeds show` prints both. `seeds link --type` does not
+  offer them, because the 0.8.0 command `seeds supersede` is their only writer.
+  ([553e4cb](https://github.com/outcomesinsights/seeds/commit/553e4cb60076625ab30e77203d9014c2e4f423e7))
+- **plugin:** The `seeds:tend` skill now discusses each seed before it asks for
+  a ruling. Each seed opens with prose context and the agent's recommendation.
+  The agent asks the open questions in plain text and confirms each ruling
+  before it writes. AskUserQuestion stays only for the trim gate and the
+  end-of-topic choice. The installed plugin comes from the release that the
+  host pins, so hosts get this change only through 0.7.4.
+  ([7d4545a](https://github.com/outcomesinsights/seeds/commit/7d4545a28569f6652b78b7198a99a58ba7adc459))
+
 ## [0.7.3] - 2026-11-18
 
 A project whose `.seeds/` was committed before its first seed now works in
@@ -1074,4 +1103,5 @@ Initial public beta release.
 [0.7.1]: https://github.com/outcomesinsights/seeds/compare/v0.7.0...v0.7.1
 [0.7.2]: https://github.com/outcomesinsights/seeds/compare/v0.7.1...v0.7.2
 [0.7.3]: https://github.com/outcomesinsights/seeds/compare/v0.7.2...v0.7.3
-[unreleased]: https://github.com/outcomesinsights/seeds/compare/v0.7.3...HEAD
+[0.7.4]: https://github.com/outcomesinsights/seeds/compare/v0.7.3...v0.7.4
+[unreleased]: https://github.com/outcomesinsights/seeds/compare/v0.7.4...HEAD
