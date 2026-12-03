@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-02T22:48:50.880452+00:00
+updated_at: 2026-12-03T03:25:08.897967+00:00
 tags:
   - status
   - lifecycle
@@ -211,3 +211,12 @@ Accepted: a fixed `## Open questions` heading with one list item per question, a
 - **More docs teach the old model.** `docs/storage-format.md:273`, `docs/working-with-seeds.md:176`, this repo's `CLAUDE.md:18,76`, and `~/.config/home-manager/docs/claude-md-reference.md:266`. Agents ran `seeds explore <id>` 20 times in the last 30 days. Keep `seeds explore` as a refusing stub that names the reopen verb.
 - **`marks` must join 8 independent field lists** (FIELD_ORDER, the record class, the writer, `_COMPARED_FIELDS`, `record_to_dict`, and others). No test ties them together. Add one test that checks every field in FIELD_ORDER appears in export and in the compared fields.
 - **greenhouse (owns it).** Its reader refuses unknown keys, so the first `marks` write in a store it reads turns every page into HTTP 500 (demonstrated). No greenhouse bead or seed covers this. A `supersedes` link is safe there.
+
+## RULED 2026-12-02: the two decisions from the second Khan review
+
+Ryan agreed to both recommendations.
+
+1. **An item in a body question list counts as answered when a dated RULED heading follows the list.** Agents already work this way. Items are not moved under the ruling. The gate refuses only a list that has no dated RULED heading after it. This replaces the earlier rule "answered = item moved under RULED". The data behind the change: in 73 seeds with the exact heading, no item was ever moved. At least 10 of the 30 open seeds with that heading already have a RULED heading below the list.
+2. **A deferred child does not block its parent.** Deferring is a decision ("not now"), so the parent's discussion can be over. The blocked rule counts only captured children (and exploring children until the migration). 8 parents are blocked today only by deferred children, and this ruling unblocks them.
+
+Not yet authorized: filing beads for the six Fix items, and merging this branch. The branch stays unmerged until the next round of seeds feedback.
