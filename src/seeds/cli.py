@@ -1204,6 +1204,16 @@ def format_seed_detail(
     if related_ids:
         lines.append(f"  Related to: {', '.join(related_ids)}")
 
+    # A replacement link: the newer seed holds supersedes, the older one
+    # holds superseded-by (docs/storage-format.md §5.2).
+    for rel_type, label in (
+        (RelationType.SUPERSEDES, "Supersedes"),
+        (RelationType.SUPERSEDED_BY, "Superseded by"),
+    ):
+        ids = [e.target_id for e in record.relationships if e.rel_type is rel_type]
+        if ids:
+            lines.append(f"  {label}: {', '.join(ids)}")
+
     # Content
     body = render_body(record.body, full=full).rstrip("\n")
     if body:
@@ -2129,7 +2139,9 @@ def questions(ctx: Context, seed_id: str | None) -> None:
 # The types a user may pick. Not every ``RelationType`` member: ``questioned-by``
 # is the storage-side inverse of ``questions`` (docs/storage-format.md §5.2),
 # laid down at the far end by the writer, so offering it here would only let
-# someone create a reversed edge with no forward counterpart.
+# someone create a reversed edge with no forward counterpart. ``supersedes`` and
+# ``superseded-by`` are not offered either: the 0.8.0 verb ``seeds supersede``
+# is their only writer, because it also changes the older seed's status.
 RELATIONSHIP_TYPES = [RelationType.RELATES_TO.value, RelationType.QUESTIONS.value]
 
 

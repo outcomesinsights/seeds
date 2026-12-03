@@ -150,6 +150,26 @@ class TestRecordShape:
         assert minimal["marks"] == []
         assert minimal["relationships"] == []
 
+    def test_supersede_edges_export_like_any_other_edge(self):
+        newer = record(
+            relationships=[
+                SeedEdge("seeds-old", RelationType.SUPERSEDES, EDGE_AT),
+                SeedEdge("seeds-zzz", RelationType.SUPERSEDED_BY, EDGE_AT),
+            ]
+        )
+        assert record_to_dict(newer)["relationships"] == [
+            {
+                "target_id": "seeds-old",
+                "rel_type": "supersedes",
+                "created_at": "2026-08-29T10:00:00+00:00",
+            },
+            {
+                "target_id": "seeds-zzz",
+                "rel_type": "superseded-by",
+                "created_at": "2026-08-29T10:00:00+00:00",
+            },
+        ]
+
     def test_no_format_version(self):
         """The frozen format has no version, so neither does its stream (§8)."""
         assert "format_version" not in record_to_dict(record())

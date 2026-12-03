@@ -201,11 +201,13 @@ class TestRelationType:
     """Tests for RelationType enum."""
 
     def test_all_types_exist(self):
-        """The closed set is three strings, and no more (storage-format §5.2)."""
+        """The closed set is five strings, and no more (storage-format §5.2)."""
         assert [t.value for t in RelationType] == [
             "relates-to",
             "questions",
             "questioned-by",
+            "supersedes",
+            "superseded-by",
         ]
 
     def test_type_from_value(self):
@@ -213,6 +215,8 @@ class TestRelationType:
         assert RelationType("relates-to") == RelationType.RELATES_TO
         assert RelationType("questions") == RelationType.QUESTIONS
         assert RelationType("questioned-by") == RelationType.QUESTIONED_BY
+        assert RelationType("supersedes") == RelationType.SUPERSEDES
+        assert RelationType("superseded-by") == RelationType.SUPERSEDED_BY
 
     def test_answers_is_gone(self):
         """'answers' was removed: the workflow never created an edge."""

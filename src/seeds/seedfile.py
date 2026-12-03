@@ -104,6 +104,8 @@ _INVERSE = {
     RelationType.RELATES_TO: RelationType.RELATES_TO,
     RelationType.QUESTIONS: RelationType.QUESTIONED_BY,
     RelationType.QUESTIONED_BY: RelationType.QUESTIONS,
+    RelationType.SUPERSEDES: RelationType.SUPERSEDED_BY,
+    RelationType.SUPERSEDED_BY: RelationType.SUPERSEDES,
 }
 
 

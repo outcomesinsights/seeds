@@ -473,6 +473,50 @@ class TestRelationships:
         findings = check_violations(seeds_dir, now=NOW)
         assert codes(findings) == ["one-sided-edge", "one-sided-edge"]
 
+    def test_a_supersede_pair_with_one_stamp_is_clean(self, tmp_path):
+        """§5.2: the newer seed holds supersedes, the older superseded-by."""
+        newer = record(
+            "seeds-new",
+            relationships=[SeedEdge("seeds-old", RelationType.SUPERSEDES, EDGE_AT)],
+        )
+        older = record(
+            "seeds-old",
+            relationships=[SeedEdge("seeds-new", RelationType.SUPERSEDED_BY, EDGE_AT)],
+        )
+        seeds_dir = store(tmp_path, newer, older)
+        assert check_violations(seeds_dir, now=NOW) == []
+
+    def test_supersedes_needs_superseded_by_not_a_copy(self, tmp_path):
+        newer = record(
+            "seeds-new",
+            relationships=[SeedEdge("seeds-old", RelationType.SUPERSEDES, EDGE_AT)],
+        )
+        older = record(
+            "seeds-old",
+            relationships=[SeedEdge("seeds-new", RelationType.SUPERSEDES, EDGE_AT)],
+        )
+        seeds_dir = store(tmp_path, newer, older)
+        findings = check_violations(seeds_dir, now=NOW)
+        assert codes(findings) == ["one-sided-edge", "one-sided-edge"]
+        assert any("superseded-by edge back" in f.message for f in findings)
+
+    def test_a_supersede_pair_must_carry_the_same_created_at(self, tmp_path):
+        later = EDGE_AT + timedelta(seconds=5)
+        newer = record(
+            "seeds-new",
+            relationships=[SeedEdge("seeds-old", RelationType.SUPERSEDES, EDGE_AT)],
+        )
+        older = record(
+            "seeds-old",
+            relationships=[SeedEdge("seeds-new", RelationType.SUPERSEDED_BY, later)],
+        )
+        seeds_dir = store(tmp_path, newer, older)
+        findings = check_violations(seeds_dir, now=NOW)
+        assert codes(findings) == [
+            "edge-timestamp-mismatch",
+            "edge-timestamp-mismatch",
+        ]
+
     def test_the_two_ends_must_carry_the_same_created_at(self, tmp_path):
         other_stamp = EDGE_AT + timedelta(seconds=5)
         one = record(

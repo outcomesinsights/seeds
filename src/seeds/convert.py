@@ -87,6 +87,7 @@ from seeds.legacy import (
     LegacyRelationTypeError,
     db_extends_disk,
     first_difference,
+    legacy_relation_type,
 )
 from seeds.models import RelationType, Seed, SeedStatus, rewrite_id_refs
 from seeds.seedfile import (
@@ -935,7 +936,7 @@ def _halves_from_record(
             vestigial.append((seed_id, target, rel_type_raw))
             continue
         try:
-            rel_type = RelationType(rel_type_raw)
+            rel_type = legacy_relation_type(rel_type_raw)
         except ValueError as exc:
             raise ConversionError(
                 f"{path}: line {lineno} ({seed_id}): rel_type {rel_type_raw!r} "

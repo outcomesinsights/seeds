@@ -765,6 +765,23 @@ class TestShowCommand:
         assert result.exit_code == 0, result.output
         assert "  Marks: trellis, asks-for-work\n" in result.output
 
+    def test_show_renders_both_ends_of_a_supersede_link(
+        self, cli_runner, env_with_seeds
+    ):
+        """Written through the store, as no CLI verb writes this type in 0.7.4."""
+        store = _store()
+        store.link("seed-test2", "seed-test1", RelationType.SUPERSEDES)
+
+        newer = cli_runner.invoke(main, ["show", "seed-test2"])
+        assert newer.exit_code == 0, newer.output
+        assert "  Supersedes: seed-test1\n" in newer.output
+        assert "Superseded by:" not in newer.output
+
+        older = cli_runner.invoke(main, ["show", "seed-test1"])
+        assert older.exit_code == 0, older.output
+        assert "  Superseded by: seed-test2\n" in older.output
+        assert "Supersedes:" not in older.output
+
     def test_show_prints_no_marks_line_without_marks(self, cli_runner, env_with_seeds):
         result = cli_runner.invoke(main, ["show", "seed-test1"])
         assert result.exit_code == 0, result.output
@@ -3259,6 +3276,19 @@ class TestLinkCommand:
         )
         assert result.exit_code == 0
         assert "Already linked" in result.output
+
+    @pytest.mark.parametrize("rel_type", ["supersedes", "superseded-by"])
+    def test_link_does_not_offer_the_supersede_types(
+        self, cli_runner, env_with_seeds, rel_type
+    ):
+        """The 0.8.0 `seeds supersede` verb is their only writer (seeds-txeg)."""
+        result = cli_runner.invoke(
+            main,
+            ["link", "seed-test1", "--relates-to", "seed-test2", "--type", rel_type],
+        )
+        assert result.exit_code != 0
+        assert "Invalid value for '--type'" in result.output
+        assert _store().get("seed-test1").relationships == []
 
     def test_link_with_type(self, cli_runner, env_with_seeds):
         """Verify link with --type creates typed relationship."""

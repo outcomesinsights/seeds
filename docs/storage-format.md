@@ -447,13 +447,22 @@ checking cannot tell which of the two files is the wrong one.
 | ---------------------- | --------------------- | ----------- |
 | `relates-to`           | `relates-to`          | symmetric   |
 | `questions`            | `questioned-by`       | directional |
+| `supersedes`           | `superseded-by`       | directional |
 
-Those three strings are the closed set of legal `rel_type` values.
+Those five strings are the closed set of legal `rel_type` values.
 `questioned-by` is a storage-side name introduced by this document to satisfy the
 both-ends rule; today's `RelationType` in `models.py` has no such member, so
 phase 2 adds it when it builds the writer. Adding a further type in future means
 adding its inverse in the same change — a directional type with no inverse cannot
 be stored in this format at all.
+
+**`supersedes` is a replacement link** (@aguynamedryan, ruled 2026-12-02 in
+`seeds-txeg`). A ruling that reverses an earlier ruling is common, and 20 seeds
+carried a `superseded` tag with no command behind it. The NEWER seed stores
+`supersedes`, naming the older seed. The older seed stores `superseded-by`,
+naming the newer seed. The 0.7.4 reader accepts both types. Their only writer is
+the 0.8.0 verb `seeds supersede <old> --by <new>`, because it also changes the
+older seed's status, so `seeds link --type` does not offer either type.
 
 **`answers` is dropped** (@aguynamedryan, ruled 2026-08-31). An earlier draft of
 this document listed `answers`/`answered-by` as a fourth and fifth string. The

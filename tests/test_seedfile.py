@@ -705,6 +705,28 @@ class TestRelationInverses:
         assert inverse_relation(RelationType.QUESTIONS) is RelationType.QUESTIONED_BY
         assert inverse_relation(RelationType.QUESTIONED_BY) is RelationType.QUESTIONS
 
+    def test_supersedes_pairs_with_superseded_by(self):
+        assert inverse_relation(RelationType.SUPERSEDES) is RelationType.SUPERSEDED_BY
+        assert inverse_relation(RelationType.SUPERSEDED_BY) is RelationType.SUPERSEDES
+
+    @pytest.mark.parametrize(
+        "value, member",
+        [
+            ("supersedes", RelationType.SUPERSEDES),
+            ("superseded-by", RelationType.SUPERSEDED_BY),
+        ],
+    )
+    def test_a_hand_written_supersede_edge_reads_and_rewrites(
+        self, tmp_path, value, member
+    ):
+        """0.7.4 accepts both types (seeds-txeg); 0.7.3 refused the store."""
+        text = CANONICAL.replace("rel_type: relates-to", f"rel_type: {value}")
+        path = write_raw(tmp_path, "seeds-sdhc.4.md", text)
+        back = read_seed_file(path)
+        assert back.relationships[0].rel_type is member
+        write_seed_file(path, back)
+        assert path.read_text(encoding="utf-8") == text
+
     def test_every_type_has_an_inverse(self):
         """A directional type with no inverse cannot be stored in this format."""
         for rel_type in RelationType:
