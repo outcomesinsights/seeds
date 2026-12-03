@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-03T03:25:08.897967+00:00
+updated_at: 2026-12-03T04:32:28.232031+00:00
 tags:
   - status
   - lifecycle
@@ -220,3 +220,7 @@ Ryan agreed to both recommendations.
 2. **A deferred child does not block its parent.** Deferring is a decision ("not now"), so the parent's discussion can be over. The blocked rule counts only captured children (and exploring children until the migration). 8 parents are blocked today only by deferred children, and this ruling unblocks them.
 
 Not yet authorized: filing beads for the six Fix items, and merging this branch. The branch stays unmerged until the next round of seeds feedback.
+
+## RULED 2026-12-02 (Ryan): build the whole proposal now
+
+The agent offered three ways to make the proposal smaller: delay the resolve gate until the headings conform, delay the `asks-for-work` marker until greenhouse needs it, or ship in two parts. Ryan, verbatim: "all this looks like stuff I'd like done now". The full proposal goes to beads, with the six Fix items from the second Khan review and the two rulings above applied.
