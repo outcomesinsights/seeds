@@ -66,9 +66,12 @@ flushing. Commit those files like any other source change.
 ## Core Rules
 - Use seeds to capture ideas, questions, and deliberation
 - `seeds jot "..."` for quick capture during mind-racing
-- Mark seeds as `deferred` when not ready to explore
-- Questions are seeds — `seeds ask` creates a question-type seed with a relationship
-- A seed is "blocked" if it has unresolved children or unanswered question-seeds
+- Resolve a seed in the same turn its ruling arrives (see "Statuses and Markers" below)
+- Write open questions in the body, under `## Open questions`, one list item each
+- A seed is "blocked" while an open item holds it: a captured child, a captured
+  question seed, or an `## Open questions` list with no RULED line after it.
+  A deferred child or question seed does not block
+- After upgrading to 0.8.0, run `seeds migrate` once in each store
 
 ## What to Capture (IMPORTANT)
 
@@ -102,13 +105,13 @@ alignment are not markdown constructs; a fence is.
 
 ### Quick Capture
 - `seeds jot "Quick thought"` - Minimal friction capture
-- `seeds ask "Question?" --seed=<id>` - Attach question to seed
+- `seeds update <id> --append -` - Add an open question to a seed's `## Open questions` list
 
 ### Finding Work
-- `seeds ready` - Captured seeds ready to explore
-- `seeds questions` - Open questions needing answers
+- `seeds ready` - Captured seeds: the open discussions
+- `seeds questions` - Open question seeds needing answers
 - `seeds deferred` - Review backlog
-- `seeds blocked` - Seeds with unresolved children
+- `seeds blocked` - Seeds that an open child, question seed or body question list holds open
 - `seeds recent [--since=7d]` - Recently touched (any status)
 - `seeds search '<regex>'` - regex search over the seed files (case-insensitive; no stemming, so search for the stem: `merg` finds both `merge` and `merging`)
 
@@ -194,16 +197,69 @@ out=$(seeds <command> ... 2>&1) || echo "$out"
 ```
 
 ### Updating
-- `seeds explore <id>` - Start working on a seed
-- `seeds resolve <id> --resolution="what happened"` - Mark as resolved with outcome
-- `seeds defer <id>` - Move to backlog
-- `seeds abandon <id> --reason="..."` - Abandon with reason
+- `seeds resolve <id> -r "the ruling"` - The discussion is over (add `--asks-for-work` when beads will follow)
+- `seeds defer <id> -r "revisit when ..."` - Wait until the condition holds. `-r` is required and says when to revisit
+- `seeds abandon <id> -r "why"` - Drop it without a ruling
+- `seeds reopen <id> -r "the new fact"` - Return a deferred, resolved or abandoned seed to captured
 - `seeds update <id> --append="..."` - Add to content
 - `seeds update <id> --edit OLD NEW` - Correct one exact span in place (a fact that turned out false; see below)
 - `seeds update <id> --content="..."` - REPLACES the whole body; refused whenever the seed already has a body (use `--append`, or `--replace` to discard deliberately)
 - `seeds update <id> --add-tag=foo --remove-tag=bar` - Edit tags one at a time, leaving every other tag in place (both repeatable; removing a tag the seed lacks is a no-op reported as "0 removed")
 - `seeds update <id> --tags=foo,bar` - REPLACES the whole tag set; cannot be combined with `--add-tag`/`--remove-tag`
-- `seeds answer <seed-id> "..."` - Answer a question-seed
+- `seeds answer <seed-id> "..."` - Answer an existing question seed (`seeds ask` and `seeds answer` still work, but write new open questions in the body)
+
+### Statuses and Markers: When to Use Each, and When Not
+0.8.0 has four statuses and two markers. A status says where the discussion is.
+It does not say whether anything was built, or who is working on it.
+
+**`captured`: the discussion is open.**
+- Use it for every new idea, question or report. `seeds jot` and `seeds create` set it.
+- Example: "Should the export include deferred seeds?" with no answer yet.
+- Not for "I am working on this now". Activity is not a status.
+
+**`resolved`: the discussion is over, and a ruling exists.**
+- Resolve in the SAME turn the ruling arrives, with `-r` stating the ruling.
+  Resolve even if nothing is built yet.
+- Example: the user rules "use option B". Run
+  `seeds resolve <id> -r "Use option B: one file per seed (user, 2026-12-02)"`.
+- Not while an `## Open questions` list in the body has no RULED line after it.
+  `seeds resolve` refuses that case (`--allow-open` overrides it, rarely).
+- Not to mean "shipped". Shipping is recorded later, as an appended
+  `SHIPPED YYYY-MM-DD: <bead>` note on the resolved seed.
+
+**`--asks-for-work` on `seeds resolve`: the ruling asks for something to be built.**
+- Use it when beads will follow. Example: "Add a --json flag to winnow" is ruled.
+- Not for a ruling that only records a position or a principle. Example:
+  "We keep DuckDB on 1.5.x" asks for no work.
+
+**`deferred`: a decision to wait.**
+- Always give `-r` with the condition to revisit:
+  `seeds defer <id> -r "revisit when bd 1.2 ships"`. Without `-r`, defer refuses.
+- Not for "nobody looked at it yet". That seed is `captured`.
+
+**`abandoned`: dropped without a ruling, or the idea is no longer wanted.**
+- Example: `seeds abandon <id> -r "the vendor dropped the API"`.
+- Not for "a newer seed replaces it". Use `seeds supersede <old> --by <new>`.
+  It links both seeds and resolves the old one with a pointer to the new one.
+
+**`trellis` marker: a resolved seed became a standing principle.**
+- Only `seeds trellis` sets it. Never set it by hand.
+
+**`seeds reopen <id>`: a new fact undoes a ruling or a deferral.**
+- Example: the deferral said "revisit when bd 1.2 ships", and bd 1.2 shipped.
+- Not to add detail to a resolved seed. Append a dated note instead
+  (`seeds update <id> --append -`).
+
+**Open questions live in the body.**
+```
+## Open questions
+
+- Which store format? (a) one file per seed (b) SQLite
+
+RULED 2026-12-02 (user): (a) one file per seed.
+```
+Write each question as one list item, with its options. Rule it with an
+appended dated RULED line. Until that line exists, the list holds the seed open.
 
 ### Correcting vs. Superseding (classify BEFORE you edit)
 When earlier text in a body is wrong, ask: **was it FALSE, or a position we MOVED PAST?**
@@ -291,6 +347,7 @@ half, and then the whole report stops being read.
   work is trained along it instead of rediscovering it
 
 ### One-Time and Housekeeping
+- `seeds migrate` - Run once in each store after upgrading to 0.8.0: the retired status `exploring` becomes `captured`, and a trellis tag becomes the `trellis` marker
 - `seeds retype --from X --to Y` - Bulk-remap one seed type to another
 - `seeds normalize` - Rewrite every file in the store's current canonical form
 - `seeds skills` - Manage the Claude Code skills shipped with seeds
@@ -343,7 +400,7 @@ PRIME_SHORT_OUTPUT = """# seeds Workflow Context
 ## Seed or bead? (decide BEFORE you file anything)
 - **Unruled → seed.** A question, an option list, a "Not ruled. Directions: (a)… (b)…", a design fork inside a bug report. The person rules; the seed holds the argument.
 - **Ruled → bead.** Work with a decision behind it. A bead's `--design` field holds only decisions already made.
-- A report that is part defect, part design question is BOTH: a bead for the defect, a seed (or `seeds ask` on an existing seed) for the fork.
+- A report that is part defect, part design question is BOTH: a bead for the defect, a seed for the fork.
 - Confirming a decision records it in the seed; it does not authorize building it.
 
 ## Capture the journey, not just the conclusion
@@ -354,13 +411,20 @@ PRIME_SHORT_OUTPUT = """# seeds Workflow Context
 ## Essential Commands
 - `seeds jot "thought"`: capture in one line, title only
 - `seeds create -t "Title" --type idea|question|decision|exploration --content-file F`: a seed with a body; keep multi-paragraph bodies out of argv
-- `seeds ask "question?" --seed <id>` / `seeds answer <id> "answer"`: questions attached to a seed
 - `seeds ready` · `seeds list` · `seeds show <id>` · `seeds search "<regex>"`: find and read
 - `seeds update <id> --append -` (body on stdin): add to a seed's deliberation, the normal way to write to an existing seed
-- `seeds explore` / `defer` / `resolve -r "outcome"` / `abandon -r "why"` `<id>`: lifecycle
 - **WARNING**: `-c/--content` REPLACES a body and is refused on any non-empty one. Never use it to add.
 - **Never send a write's stderr to /dev/null.** A refused write exits 1 and prints the reason and any hint on stderr. Sending only stdout there is fine.
 - To keep a refusal visible: `out=$(seeds <command> ... 2>&1) || echo "$out"`
+
+## Statuses (`seeds prime --full` has examples)
+- `captured`: the discussion is open. Use it for every new idea. Activity is not a status.
+- `resolved`: a ruling exists. Resolve in the SAME turn it arrives: `seeds resolve <id> -r "<ruling>"`. Not to mean "shipped".
+- `--asks-for-work` on resolve: the ruling asks for beads. Not for a position or a principle.
+- `deferred`: a decision to wait: `seeds defer <id> -r "revisit when ..."`. Not for "nobody looked yet".
+- `abandoned`: dropped without a ruling (`abandon -r "why"`). A newer seed replaces it? `seeds supersede <old> --by <new>`.
+- `seeds reopen <id>`: a new fact undoes a ruling or a deferral.
+- Open questions: list them under `## Open questions`. Rule them with an appended `RULED YYYY-MM-DD (who): ...` line.
 
 ## Correcting what a seed says
 - A fact that turned out **false**: fix it in place with `seeds update <id> --edit OLD NEW`.
@@ -394,8 +458,8 @@ CONVERSION_NOTICE = """\
 **Unavailable — this project has not been converted to the seed-file store.**
 
 `.seeds/seeds.jsonl` is present and `.seeds/seeds/` is not, so the block that
-normally goes here — counts, recently updated, active exploration, open
-questions, tag clusters — could not be built.
+normally goes here — counts, recently updated, open questions, tag
+clusters — could not be built.
 
 **Do not read that absence as "this project has no seeds."** Nothing has been
 lost and nothing has been read: this command deliberately does not open the
@@ -433,8 +497,9 @@ def build_digest(
     """Build the project-state digest section appended to the prime output.
 
     Surfaces what the agent would otherwise need 3-6 discovery commands to
-    rebuild: counts, recently-updated seeds, active exploration, open
-    questions, and the tag-cluster shape of the project. Body content is
+    rebuild: counts, recently-updated seeds, open questions, and the
+    tag-cluster shape of the project. An unmigrated ``exploring`` seed is
+    counted as captured, and a notice names ``seeds migrate``. Body content is
     intentionally omitted — agents can ``seeds show <id>`` for detail.
     """
     all_seeds = store.list_seeds(include_terminal=True)
@@ -451,12 +516,15 @@ def build_digest(
     lines.append("")
     lines.append("## Current Seeds")
     lines.append("")
+    exploring = status_counts[SeedStatus.EXPLORING]
     lines.append(
         f"**Counts:** {len(all_seeds)} total · {len(open_seeds)} open "
-        f"({status_counts[SeedStatus.CAPTURED]} captured, "
-        f"{status_counts[SeedStatus.EXPLORING]} exploring, "
+        f"({status_counts[SeedStatus.CAPTURED] + exploring} captured, "
         f"{status_counts[SeedStatus.DEFERRED]} deferred)"
     )
+    if exploring:
+        lines.append("")
+        lines.append(_migrate_notice(exploring))
 
     # Recently updated (any status) — only show meaningful section if there's data
     recent_seeds = store.list_seeds(include_terminal=True, sort_by="updated")[
@@ -466,14 +534,6 @@ def build_digest(
         lines.append("")
         lines.append(f"### Recently Updated (top {len(recent_seeds)})")
         for seed in recent_seeds:
-            lines.append(_format_line(seed))
-
-    # Active exploration
-    exploring = store.list_seeds(status=SeedStatus.EXPLORING)
-    if exploring:
-        lines.append("")
-        lines.append(f"### Active Exploration ({len(exploring)})")
-        for seed in exploring:
             lines.append(_format_line(seed))
 
     # Open questions (question-type, not terminal)
@@ -504,17 +564,30 @@ def build_digest(
 def build_store_line(store: Store) -> str:
     """The short form's whole digest: one computed count line.
 
-    The lists (recent, exploring, questions, tags) live in ``--full``; the
-    short form only says how much is there and where to look next.
+    The lists (recent, questions, tags) live in ``--full``. The short form only
+    says how much is there and where to look next. A store that still holds the
+    retired status ``exploring`` gets one more sentence that names
+    ``seeds migrate``, because the store has not been migrated to 0.8.0.
     """
     all_seeds = store.list_seeds(include_terminal=True)
     questions = store.list_seeds(
         seed_type=SeedType.QUESTION.value, include_terminal=False
     )
-    exploring = [s for s in all_seeds if s.status == SeedStatus.EXPLORING]
+    line = (
+        f"**Store:** {len(all_seeds)} seeds · {len(questions)} open questions. "
+        "`seeds ready` shows what needs attention."
+    )
+    exploring = sum(1 for s in all_seeds if s.status == SeedStatus.EXPLORING)
+    if exploring:
+        line += f" {_migrate_notice(exploring)}"
+    return line
+
+
+def _migrate_notice(count: int) -> str:
+    """One sentence: the store has not been migrated to 0.8.0."""
     return (
-        f"**Store:** {len(all_seeds)} seeds · {len(questions)} open questions · "
-        f"{len(exploring)} exploring. `seeds ready` shows what needs attention."
+        f"{count} seed(s) still have the retired status `exploring`: "
+        "run `seeds migrate` once."
     )
 
 
@@ -533,7 +606,7 @@ def get_prime_output(
 
     If ``store`` is supplied and ``include_digest`` is true, appends project
     state after the static text: the full digest (counts, recent activity,
-    exploration, questions, tag clusters) for ``full``, the one count line for
+    questions, tag clusters) for ``full``, the one count line for
     the short form. ``digest_limit`` caps the full digest's "Recently Updated"
     entries and has nothing to cap in the short form.
 
