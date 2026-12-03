@@ -245,6 +245,7 @@ Claude Code CLI truncates bash output, so users can't see full seed content from
 ### Relationships
 - `seeds link <id> --relates-to <other-id>` - Link seeds (default: relates-to)
 - `seeds link <id> --relates-to <other-id> --type=questions` - Typed relationship
+- `seeds supersede <old> --by <new>` - Record that a newer seed replaces an older one: links both, resolves an open <old> (resolve gate applies; `--allow-open` overrides), or appends a dated SUPERSEDED line to a closed <old> and keeps its ruling
 
 ### Recovering What A Session Worked Out
 - `seeds glean` - Reads THIS session's Claude Code transcript, extracts the

@@ -2383,6 +2383,72 @@ def link(ctx: Context, seed_id: str, related_id: str, rel_type: str) -> None:
 
 
 @main.command()
+@click.argument("old_id")
+@click.option("--by", "new_id", required=True, help="ID of the seed that replaces it")
+@click.option(ALLOW_OPEN_FLAG, "allow_open", is_flag=True, help=_ALLOW_OPEN_HELP)
+@pass_context
+def supersede(ctx: Context, old_id: str, new_id: str, allow_open: bool) -> None:
+    """Record that seed NEW (--by) replaces seed OLD_ID.
+
+    Writes a supersedes edge on NEW naming OLD_ID, and the superseded-by edge
+    on OLD_ID, at both ends like seeds link.
+
+    An open OLD_ID (captured, exploring or deferred) is resolved with the
+    resolution "Superseded by <new>: <new title>". The resolve gate applies
+    first: open children, question seeds or body question lists refuse it,
+    unless --allow-open is given.
+
+    A resolved or abandoned OLD_ID keeps its status and its resolution. A
+    dated line "SUPERSEDED YYYY-MM-DD by <new>: <new title>" is appended to
+    its body instead, so the original ruling is not overwritten.
+
+    Every check runs before any write. A refused supersede changes neither
+    file. Superseding the same pair again changes nothing and exits 0.
+    """
+    store = ctx.get_store()
+    old = get_seed_or_exit(store, old_id)
+    new = get_seed_or_exit(store, new_id)
+    if old.id == new.id:
+        click.echo(
+            f"Error: a seed cannot supersede itself ({old.id}). Nothing was changed.",
+            err=True,
+        )
+        sys.exit(1)
+    if any(
+        edge.target_id == old.id and edge.rel_type is RelationType.SUPERSEDES
+        for edge in new.relationships
+    ):
+        click.echo(f"Already superseded: {old.id} by {new.id}. Nothing was changed.")
+        return
+    if not is_terminal(old) and not allow_open:
+        gate_or_exit(store, old, "resolved")
+
+    try:
+        store.link(new.id, old.id, RelationType.SUPERSEDES)
+    except StoreError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(1)
+
+    # Re-read: the record now carries the superseded-by edge link wrote.
+    old = get_seed_or_exit(store, old.id)
+    if is_terminal(old):
+        date_str = now_utc().strftime("%Y-%m-%d")
+        note = f"SUPERSEDED {date_str} by {new.id}: {new.title}"
+        _append_to_body(old, note)
+        store.save(old)
+        click.echo(f"{STATUS_ICONS[old.status]} {old.id}: Superseded by {new.id}")
+        click.echo(f"  Status unchanged ({old.status.value}). Note: {note}")
+        return
+
+    old.status = SeedStatus.RESOLVED
+    old.resolved_at = now_utc()
+    old.resolution = f"Superseded by {new.id}: {new.title}"
+    store.save(old)
+    click.echo(f"● {old.id}: Resolved")
+    click.echo(f"  Resolution: {old.resolution}")
+
+
+@main.command()
 @click.argument("seed_id")
 @pass_context
 def tree(ctx: Context, seed_id: str) -> None:
