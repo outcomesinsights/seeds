@@ -946,16 +946,35 @@ class TestTrellisCommand:
         seed = store.get("seed-test2")
         assert str(target) in seed.resolution
 
-    def test_trellis_tag_idempotent(self, cli_runner, env_with_seeds):
-        """Tags the seed 'trellis', without duplicating on repeat."""
+    def test_trellis_mark_idempotent(self, cli_runner, env_with_seeds):
+        """Marks the seed 'trellis', without duplicating on repeat, and no tag."""
         target = env_with_seeds / "TRELLISES.md"
         args = ["trellis", "seed-test2", "--to", str(target), "--as", "A principle"]
         assert cli_runner.invoke(main, args).exit_code == 0
-        # Run it a second time — the tag must not be duplicated.
+        # Run it a second time — the mark must not be duplicated.
         assert cli_runner.invoke(main, args).exit_code == 0
         store = _store()
         seed = store.get("seed-test2")
-        assert seed.tags.count("trellis") == 1
+        assert seed.marks == [SeedMark.TRELLIS]
+        assert "trellis" not in seed.tags
+        text = (env_with_seeds / ".seeds/seeds/seed-test2.md").read_text()
+        assert "marks:\n  - trellis\n" in text
+
+    def test_trellis_keeps_an_existing_trellis_tag(self, cli_runner, env_with_seeds):
+        """A pre-0.8 trellis tag stays: the migration moves those, not trellis."""
+        store = _store()
+        record = store.get("seed-test2")
+        record.tags = ["design", "trellis"]
+        store.save(record)
+        target = env_with_seeds / "TRELLISES.md"
+        result = cli_runner.invoke(
+            main,
+            ["trellis", "seed-test2", "--to", str(target), "--as", "A principle"],
+        )
+        assert result.exit_code == 0, result.output
+        seed = _store().get("seed-test2")
+        assert seed.tags == ["design", "trellis"]
+        assert seed.marks == [SeedMark.TRELLIS]
 
     def test_trellis_resolves_by_default(self, cli_runner, env_with_seeds):
         """Making a trellis resolves the seed by default."""
@@ -989,8 +1008,9 @@ class TestTrellisCommand:
         store = _store()
         seed = store.get("seed-test2")
         assert seed.status == SeedStatus.EXPLORING
-        # A non-terminal trellis seed is surfaced by the tag filter.
-        listed = cli_runner.invoke(main, ["list", "--tag", "trellis"])
+        # --no-resolve still sets the marker: the principle is in the file.
+        assert seed.marks == [SeedMark.TRELLIS]
+        listed = cli_runner.invoke(main, ["list", "--mark", "trellis"])
         assert listed.exit_code == 0
         assert "seed-test2" in listed.output
 
@@ -1003,6 +1023,115 @@ class TestTrellisCommand:
         )
         assert result.exit_code != 0
         assert "not found" in result.output
+
+
+class TestMarks:
+    """Markers (seeds-txeg): set by a command at resolution, never removed."""
+
+    def test_resolve_asks_for_work_sets_the_mark(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(
+            main, ["resolve", "seed-test2", "-r", "Build it", "--asks-for-work"]
+        )
+        assert result.exit_code == 0, result.output
+        assert "Marks: asks-for-work" in result.output
+        seed = _store().get("seed-test2")
+        assert seed.status == SeedStatus.RESOLVED
+        assert seed.resolution == "Build it"
+        assert seed.marks == [SeedMark.ASKS_FOR_WORK]
+        assert seed.tags == []
+
+    def test_resolve_without_the_flag_sets_no_mark(self, cli_runner, env_with_seeds):
+        assert cli_runner.invoke(main, ["resolve", "seed-test2"]).exit_code == 0
+        assert _store().get("seed-test2").marks == []
+
+    def test_asks_for_work_is_gated_and_writes_nothing(
+        self, cli_runner, env_with_seeds
+    ):
+        """The resolve gate runs first: a refused resolve sets no mark."""
+        path = env_with_seeds / ".seeds/seeds/seed-test1.md"
+        before = path.read_bytes()
+        result = cli_runner.invoke(main, ["resolve", "seed-test1", "--asks-for-work"])
+        assert result.exit_code == 1
+        assert "seed-test1 cannot be resolved" in result.output
+        assert path.read_bytes() == before
+
+    def test_asks_for_work_after_trellis_keeps_both(self, cli_runner, env_with_seeds):
+        target = env_with_seeds / "TRELLISES.md"
+        args = ["trellis", "seed-test2", "--to", str(target), "--as", "P"]
+        assert cli_runner.invoke(main, [*args, "--no-resolve"]).exit_code == 0
+        result = cli_runner.invoke(main, ["resolve", "seed-test2", "--asks-for-work"])
+        assert result.exit_code == 0, result.output
+        assert _store().get("seed-test2").marks == [
+            SeedMark.TRELLIS,
+            SeedMark.ASKS_FOR_WORK,
+        ]
+
+    def test_reopen_leaves_marks_alone(self, cli_runner, env_with_seeds):
+        assert (
+            cli_runner.invoke(
+                main, ["resolve", "seed-test2", "--asks-for-work"]
+            ).exit_code
+            == 0
+        )
+        result = cli_runner.invoke(main, ["reopen", "seed-test2", "-r", "Not yet"])
+        assert result.exit_code == 0, result.output
+        seed = _store().get("seed-test2")
+        assert seed.status == SeedStatus.CAPTURED
+        assert seed.marks == [SeedMark.ASKS_FOR_WORK]
+
+    def _mark(self, seed_id, *marks, status=None):
+        store = _store()
+        record = store.get(seed_id)
+        record.marks = list(marks)
+        if status is not None:
+            record.status = status
+            record.resolved_at = record.updated_at
+        store.save(record)
+
+    def test_list_mark_filter_includes_terminal_seeds(self, cli_runner, env_with_seeds):
+        self._mark("seed-test1.1", SeedMark.TRELLIS)
+        self._mark("seed-test2", SeedMark.TRELLIS, status=SeedStatus.RESOLVED)
+        self._mark("seed-test3", SeedMark.ASKS_FOR_WORK, status=SeedStatus.ABANDONED)
+
+        result = cli_runner.invoke(main, ["list", "--mark", "trellis"])
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        assert len(lines) == 2
+        assert any("seed-test2" in line for line in lines)
+        assert any("seed-test1.1" in line for line in lines)
+
+        result = cli_runner.invoke(main, ["list", "--mark", "asks-for-work"])
+        assert result.exit_code == 0, result.output
+        assert "seed-test3" in result.output
+        assert "seed-test2" not in result.output
+
+    def test_list_mark_is_narrowed_by_status(self, cli_runner, env_with_seeds):
+        self._mark("seed-test1.1", SeedMark.TRELLIS)
+        self._mark("seed-test2", SeedMark.TRELLIS, status=SeedStatus.RESOLVED)
+        result = cli_runner.invoke(
+            main, ["list", "--mark", "trellis", "--status", "captured"]
+        )
+        assert result.exit_code == 0, result.output
+        assert "seed-test1.1" in result.output
+        assert "seed-test2" not in result.output
+
+    def test_list_mark_refuses_an_unknown_marker(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(main, ["list", "--mark", "lodestone"])
+        assert result.exit_code == 2
+        assert "'trellis'" in result.output
+        assert "'asks-for-work'" in result.output
+
+    def test_list_and_ready_show_marks_before_tags(self, cli_runner, env_with_seeds):
+        store = _store()
+        record = store.get("seed-test1.1")
+        record.marks = [SeedMark.TRELLIS, SeedMark.ASKS_FOR_WORK]
+        record.tags = ["design"]
+        store.save(record)
+        line = "○ seed-test1.1: Child Seed [trellis, asks-for-work] [design]"
+        for command in (["list"], ["ready"]):
+            result = cli_runner.invoke(main, command)
+            assert result.exit_code == 0, result.output
+            assert line in result.output.splitlines(), result.output
 
 
 class TestResolveGate:
@@ -1079,6 +1208,7 @@ class TestResolveGate:
         seed = _store().get("seed-test1")
         assert seed.status == SeedStatus.CAPTURED
         assert "trellis" not in seed.tags
+        assert seed.marks == []
 
     def test_trellis_allow_open_overrides(self, cli_runner, env_with_seeds):
         target = env_with_seeds / "TRELLISES.md"

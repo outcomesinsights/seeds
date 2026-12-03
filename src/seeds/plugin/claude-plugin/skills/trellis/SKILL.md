@@ -33,6 +33,6 @@ Do this once, when invoked. Do not adopt this as default behavior for later turn
    seeds trellis <id> --to <file> --as "<the one-line principle>"
    ```
 
-   This appends a provenance-stamped bullet to the file, records the back-link on the seed (resolution text + a `trellis` tag), and resolves the seed. Pass `--no-resolve` only if the user wants to keep deliberating.
+   This appends a provenance-stamped bullet to the file, records the back-link on the seed (resolution text + a `trellis` marker), and resolves the seed. Pass `--no-resolve` only if the user wants to keep deliberating.
 
 5. **Confirm both ends of the two-way link landed** — the bullet in `<file>` cites the seed ID; the resolved seed's resolution names the file.

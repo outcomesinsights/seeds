@@ -70,6 +70,7 @@ from seeds.legacy import DB_FILE, JSONL_FILE
 from seeds.models import (
     DEFAULT_PREFIX,
     RelationType,
+    SeedMark,
     SeedStatus,
     SeedType,
     find_id_ref_candidates,
@@ -1042,9 +1043,12 @@ def format_seed_line(record: SeedRecord, store: Store) -> str:
     """Format a seed for list output."""
     status_icon = STATUS_ICONS.get(record.status, "?")
     blocked = " [BLOCKED]" if store.is_blocked(record.id) else ""
+    # Marks print like tags but in their own bracket, before the tags
+    # (seeds-txeg): set once by a command, never edited.
+    marks = f" [{', '.join(record.marks)}]" if record.marks else ""
     tags = f" [{', '.join(record.tags)}]" if record.tags else ""
 
-    return f"{status_icon} {record.id}: {record.title}{blocked}{tags}"
+    return f"{status_icon} {record.id}: {record.title}{blocked}{marks}{tags}"
 
 
 @main.command("list")
@@ -1059,6 +1063,14 @@ def format_seed_line(record: SeedRecord, store: Store) -> str:
     help=f"Filter by type (any value; standard: {', '.join(SEED_TYPES)})",
 )
 @click.option("--tag", help="Filter by tag")
+@click.option(
+    "--mark",
+    type=click.Choice([m.value for m in SeedMark]),
+    help=(
+        "Filter by marker. Markers are set at resolution, so this includes "
+        "resolved and abandoned seeds without --all; --status still narrows it."
+    ),
+)
 @click.option("--all", "include_all", is_flag=True, help="Include resolved/abandoned")
 @click.option(
     "--since",
@@ -1081,6 +1093,7 @@ def list_seeds(
     status: str | None,
     seed_type: str | None,
     tag: str | None,
+    mark: str | None,
     include_all: bool,
     since_value: str | None,
     sort_by: str,
@@ -1102,7 +1115,8 @@ def list_seeds(
         status=status_enum,
         seed_type=seed_type,
         tag=tag,
-        include_terminal=include_all,
+        mark=SeedMark(mark) if mark else None,
+        include_terminal=include_all or mark is not None,
         since=since_dt,
         sort_by=sort_by,
     )
@@ -1589,6 +1603,12 @@ def explore(seed_id: str) -> None:
 REOPENABLE = (SeedStatus.DEFERRED, SeedStatus.RESOLVED, SeedStatus.ABANDONED)
 
 
+def _add_mark(record: SeedRecord, mark: SeedMark) -> None:
+    """Add MARK to the seed's markers once. Nothing ever removes a marker."""
+    if mark not in record.marks:
+        record.marks.append(mark)
+
+
 def _append_to_body(record: SeedRecord, text: str) -> None:
     """Add ``text`` to the end of the body as its own paragraph.
 
@@ -1702,10 +1722,20 @@ def defer(ctx: Context, seed_id: str, reason: str | None) -> None:
 @main.command()
 @click.argument("seed_id")
 @click.option("--resolution", "-r", help="What was decided or what happened")
+@click.option(
+    "--asks-for-work",
+    "asks_for_work",
+    is_flag=True,
+    help="Record that the decision asks for work (sets the asks-for-work marker).",
+)
 @click.option(ALLOW_OPEN_FLAG, "allow_open", is_flag=True, help=_ALLOW_OPEN_HELP)
 @pass_context
 def resolve(
-    ctx: Context, seed_id: str, resolution: str | None, allow_open: bool
+    ctx: Context,
+    seed_id: str,
+    resolution: str | None,
+    asks_for_work: bool,
+    allow_open: bool,
 ) -> None:
     """Mark a seed as resolved.
 
@@ -1718,6 +1748,9 @@ def resolve(
     A --resolution value that is exactly a seeds flag name (--force, say) is
     refused as a flag swallowed by --resolution; other text starting with "--"
     is recorded as written.
+
+    --asks-for-work adds the asks-for-work marker: this decision asks for
+    work. A marker is never removed afterwards, not even by seeds reopen.
     """
     store = ctx.get_store()
     record = get_seed_or_exit(store, seed_id)
@@ -1736,10 +1769,14 @@ def resolve(
     record.resolved_at = now_utc()
     if resolution:
         record.resolution = resolution
+    if asks_for_work:
+        _add_mark(record, SeedMark.ASKS_FOR_WORK)
     store.save(record)
     click.echo(f"● {seed_id}: Resolved")
     if resolution:
         click.echo(f"  Resolution: {resolution}")
+    if asks_for_work:
+        click.echo(f"  Marks: {', '.join(record.marks)}")
 
 
 @main.command()
@@ -1811,8 +1848,9 @@ def trellis(
 
     Writes the one-line PRINCIPLE (given with --as) into a managed section of
     the file named by --to, records two-way provenance (a bullet citing the
-    seed in the file; a resolution naming the file on the seed), tags the seed
-    'trellis', and resolves it (unless --no-resolve is passed).
+    seed in the file; a resolution naming the file on the seed), sets the
+    'trellis' marker, and resolves it (unless --no-resolve is passed). The
+    marker is set with --no-resolve too, and is never removed afterwards.
 
     An --as or --section value that is exactly a seeds flag name is refused as
     a swallowed flag, before the file or the seed is touched; other text
@@ -1852,8 +1890,10 @@ def trellis(
     record.resolution = (
         f"Recorded as a trellis in `{target_file}` on {date_str}: {principle}"
     )
-    if "trellis" not in record.tags:
-        record.tags.append("trellis")
+    # The marker, not a tag (seeds-txeg). An existing trellis tag stays put,
+    # because the migration moves those. --no-resolve still sets the marker:
+    # the principle is written into the file either way.
+    _add_mark(record, SeedMark.TRELLIS)
 
     if not no_resolve:
         record.status = SeedStatus.RESOLVED
