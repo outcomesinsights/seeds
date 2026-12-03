@@ -198,19 +198,140 @@ def test_prose_token_naming_a_bead_is_dropped():
     assert report.candidates == []
 
 
-def test_terminal_seeds_are_excluded_but_reported():
-    records = [bead("seeds-b1", notes="Source: seeds-aaa, seeds-bbb")]
+def test_prose_mention_of_a_resolved_seed_is_withheld_as_terminal():
+    """Prose never feeds the shipped pile: 44 of 48 such matches were noise."""
+    records = [bead("seeds-b1", description="see seeds-aaa and seeds-bbb")]
     seeds = [seed("seeds-aaa", status=SeedStatus.RESOLVED), seed("seeds-bbb")]
     report = run(records, seeds)
     assert [c.seed_id for c in report.candidates] == ["seeds-bbb"]
     assert report.already_terminal == ["seeds-aaa"]
+    assert report.resolved_shipped == []
 
 
 def test_abandoned_seeds_are_terminal_too():
+    """Abandoned is not resolved: nothing shipped against it to record."""
     records = [bead("seeds-b1", notes="Source: seeds-aaa")]
     report = run(records, [seed("seeds-aaa", status=SeedStatus.ABANDONED)])
     assert report.candidates == []
+    assert report.resolved_shipped == []
     assert report.already_terminal == ["seeds-aaa"]
+
+
+# --------------------------------------------------------------------------
+# Resolved seeds whose Source: bead closed since (seeds-7btb)
+# --------------------------------------------------------------------------
+
+
+def resolved(seed_id, *, body="", resolution="", title="a seed"):
+    record = seed(seed_id, status=SeedStatus.RESOLVED, title=title)
+    record.body = body
+    record.resolution = resolution
+    return record
+
+
+def test_resolved_seed_on_a_source_line_needs_a_shipped_note():
+    records = [bead("seeds-b1", notes="Source: seeds-aaa, seeds-bbb")]
+    report = run(records, [resolved("seeds-aaa"), seed("seeds-bbb")])
+    assert [c.seed_id for c in report.candidates] == ["seeds-bbb"]
+    assert [(p.seed_id, p.bead.bead_id) for p in report.resolved_shipped] == [
+        ("seeds-aaa", "seeds-b1")
+    ]
+    assert report.resolved_shipped[0].bead.closed_at == NOW - timedelta(days=5)
+    assert report.already_terminal == []
+
+
+def test_bead_id_in_the_body_means_the_note_exists():
+    records = [bead("seeds-b1", notes="Source: seeds-aaa")]
+    body = "Ruling.\n\nSHIPPED 2026-09-08 as seeds-b1: the flag, see cli.py:10.\n"
+    report = run(records, [resolved("seeds-aaa", body=body)])
+    assert report.resolved_shipped == []
+    assert report.already_terminal == ["seeds-aaa"]
+
+
+def test_bead_id_in_the_resolution_means_the_note_exists():
+    """Before 2026-12-02 the skill wrote the shipped pointer into the
+    resolution text, so that text records the note too."""
+    records = [bead("seeds-b1", notes="Source: seeds-aaa")]
+    report = run(
+        records, [resolved("seeds-aaa", resolution="Shipped as seeds-b1, cli.py:10.")]
+    )
+    assert report.resolved_shipped == []
+    assert report.already_terminal == ["seeds-aaa"]
+
+
+def test_a_longer_id_in_the_body_does_not_count_as_the_bead():
+    """seeds-b1.1 and seeds-b10 are other beads, not a note about seeds-b1."""
+    records = [bead("seeds-b1", notes="Source: seeds-aaa")]
+    report = run(records, [resolved("seeds-aaa", body="seeds-b1.1 and seeds-b10")])
+    assert [p.bead.bead_id for p in report.resolved_shipped] == ["seeds-b1"]
+
+
+def test_one_pair_per_bead_and_only_the_unnoted_ones():
+    records = [
+        bead("seeds-b1", notes="Source: seeds-aaa", days_ago=9),
+        bead("seeds-b2", notes="Source: seeds-aaa", days_ago=2),
+        bead("seeds-b3", notes="Source: seeds-aaa", days_ago=1),
+    ]
+    body = "SHIPPED 2026-09-12 as seeds-b3: done."
+    report = run(records, [resolved("seeds-aaa", body=body)])
+    assert [(p.seed_id, p.bead.bead_id) for p in report.resolved_shipped] == [
+        ("seeds-aaa", "seeds-b2"),
+        ("seeds-aaa", "seeds-b1"),
+    ]
+    assert report.already_terminal == []
+
+
+def test_context_line_never_feeds_the_shipped_pile():
+    records = [bead("seeds-b1", notes="Source: none\nContext: seeds-aaa")]
+    report = run(records, [resolved("seeds-aaa")])
+    assert report.resolved_shipped == []
+
+
+def test_bead_closed_before_the_window_never_feeds_the_shipped_pile():
+    records = [bead("seeds-b1", notes="Source: seeds-aaa", days_ago=90)]
+    report = run(records, [resolved("seeds-aaa")])
+    assert report.resolved_shipped == []
+
+
+def test_text_report_prints_the_shipped_pile_after_the_candidates():
+    records = [
+        bead("seeds-b1", notes="Source: seeds-aaa"),
+        bead("seeds-b2", notes="Source: seeds-bbb"),
+    ]
+    out = format_report(
+        run(records, [resolved("seeds-aaa", title="the ruling"), seed("seeds-bbb")])
+    )
+    header = "Resolved, and a Source: bead closed since: append what shipped"
+    assert header in out
+    assert "    seeds-aaa  seeds-b1 (closed 2026-09-08)  the ruling" in out
+    assert out.index("seeds-bbb  [source]") < out.index(header)
+    assert EMPTY_LINE not in out
+
+
+def test_shipped_pile_alone_is_not_nothing_to_reconcile():
+    records = [bead("seeds-b1", notes="Source: seeds-aaa")]
+    out = format_report(run(records, [resolved("seeds-aaa")]))
+    assert EMPTY_LINE not in out
+    assert "No open candidate seeds" in out
+    assert "Already resolved" not in out
+
+
+def test_json_carries_the_shipped_pile():
+    records = [bead("seeds-b1", notes="Source: seeds-aaa", title="the bead")]
+    payload = json.loads(
+        json.dumps(report_as_dict(run(records, [resolved("seeds-aaa", title="x")])))
+    )
+    assert payload["resolved_shipped"] == [
+        {
+            "seed_id": "seeds-aaa",
+            "title": "x",
+            "bead": {
+                "id": "seeds-b1",
+                "title": "the bead",
+                "closed_at": (NOW - timedelta(days=5)).isoformat(),
+            },
+        }
+    ]
 
 
 def test_unknown_ref_is_quarantined_not_offered():

@@ -3988,7 +3988,8 @@ def candidates_cmd(
     """Which seeds did recently-closed beads claim to discharge?
 
     Reads bead records as JSON on stdin and prints the seeds they cite that are
-    still open. This is the discovery half of `resolve-seeds-from-beads`, run
+    still open, and the resolved seeds that still need a note on what shipped.
+    This is the discovery half of `resolve-seeds-from-beads`, run
     when the session that shipped the work is long over and nobody remembers
     which seeds it came from:
 
@@ -4007,6 +4008,13 @@ def candidates_cmd(
     one that implemented it. Seeds named on a `Context:` line are cited rather
     than discharged and are never offered.
 
+    A resolved seed named on the `Source:` line of a closed bead goes to a
+    second pile: "Resolved, and a Source: bead closed since: append what
+    shipped". `resolved` means the discussion is over, not that code shipped,
+    so the seed still needs a note that says what the bead shipped. A pair
+    leaves the pile when the seed's body or resolution names the bead ID.
+    Prose mentions never feed this pile, and abandoned seeds never enter it.
+
     Lineage that breaks the `Source: <id>[, <id>]*`-in-notes contract is
     reported, not read: a notes line with a non-ID token (`Source: seed x-1`)
     is MALFORMED, a `Source:`/`Context:` line in description, design or
@@ -4016,9 +4024,9 @@ def candidates_cmd(
     The window is stateless and always printed. A gap longer than it will miss
     its early span, and that line is the only thing that makes the hole visible.
 
-    This command is READ-ONLY. It finds things to verify; it never resolves
-    anything, and a candidate is not a finding until someone has pointed at the
-    code that discharges it.
+    This command is READ-ONLY. It finds things to verify. It never resolves
+    or appends anything, and a candidate is not a finding until someone has
+    pointed at the code that discharges it.
     """
     store = ctx.get_store()
 

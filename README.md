@@ -234,7 +234,7 @@ seeds supersede <old> --by <new>         # <new> replaces <old>: link both, clos
 
 ### Close the loop back from beads
 
-When work shipped weeks ago, nobody remembers which seeds it came from. `seeds candidates` reads closed beads and names the still-open seeds they cite:
+When work shipped weeks ago, nobody remembers which seeds it came from. `seeds candidates` reads closed beads and names the still-open seeds they cite, and the resolved seeds that still need a note on what shipped:
 
 ```bash
 bd list --status=closed --json | seeds candidates -        # last 30 days
@@ -253,11 +253,14 @@ bead's structured `Source:` field, recorded by whoever converted the seed; a
 `[prose]` candidate was text-matched out of a description, which is a **much**
 weaker claim — a bead that *mentions* a seed is indistinguishable here from one
 that implemented it. Seeds on a `Context:` line are cited rather than
-discharged, and are never offered. The window is stateless and always printed,
-because a gap longer than it will quietly miss its early span.
+discharged, and are never offered. A resolved seed named on a closed bead's
+`Source:` line goes to a second pile until its body or resolution names that
+bead: `resolved` means the discussion is over, not that code shipped. The
+window is stateless and always printed, because a gap longer than it will
+quietly miss its early span.
 
 The command is read-only. It finds things to verify; the `seeds:resolve-seeds-from-beads`
-skill is what verifies them against shipped code before anything gets resolved.
+skill is what verifies them against shipped code before it appends a SHIPPED note.
 
 ### Audit the thinking
 
@@ -415,7 +418,7 @@ Seeds ships a small set of skills for use with [Claude Code](https://claude.com/
 - **`seeds:cutting`** — fires when you say "take a cutting", "set that aside" or "park that for later"; sets a live side-topic aside as a seed carrying the topic *plus* enough of the surrounding deliberation, excerpted into the body, that a later session can resume it cold.
 - **`seeds:feedback`** — frames the next user message as feedback on the agent's prior turn and invites the agent to follow up with its own questions, comments, or criticisms. Useful during deliberation when you want the agent to push back rather than just execute.
 - **`seeds:glean`** — fires at the end of a working session, or when you ask "what did we miss?"; runs `seeds glean` over the session transcript, judges which of its candidates are real deliberation, and offers the survivors for review one at a time.
-- **`seeds:resolve-seeds-from-beads`** — closes the seeds→beads loop after an implementation session: reconciles what actually shipped against the deliberation, captures learnings and an efficacy note back into the originating seeds, then resolves them. Every candidate is verified against shipped code before it is offered for resolution.
+- **`seeds:resolve-seeds-from-beads`** — closes the seeds→beads loop after an implementation session: reconciles what actually shipped against the deliberation, then appends a dated SHIPPED note, the learnings and an efficacy note to the originating seeds. It does not resolve them: a seed is resolved when its ruling arrives. Every SHIPPED note is verified against shipped code before it is written.
 - **`seeds:seeds-to-beads`** — frames the user's request as "convert these seeds into beads" and applies the agreed seeds-to-beads conversion principles (separating action from context, mechanically checkable acceptance criteria, etc.) for that one reply. By default it stops and asks you about decisions the deliberation left open before writing the bead that depends on them; pass `--autonomous` to convert in one pass, with each such call recorded in the bead as an explicit assumption.
 - **`seeds:tend`** — fires when you want to rule on a related set of seeds one topic at a time ("tend these seeds", "walk me through the seeds"); shows each seed with full context, discusses each one in prose with a recommendation, confirms each ruling before it writes, writes the reasoning back, and clears the session between topics. Inside a [herdr](https://herdr.dev) pane a detached helper types `/clear` and `/seeds:tend next` for you; elsewhere you type them.
 - **`seeds:trellis`** — fires when you say "trellis this" or "make this a trellis"; distills the seed's deliberation into one bounded principle and writes it into durable context via `seeds trellis`.
