@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-03T04:35:24.326221+00:00
+updated_at: 2026-12-03T04:54:35.030717+00:00
 tags:
   - status
   - lifecycle
@@ -233,3 +233,9 @@ Asked while the proposal was converted to beads. Ryan took each recommendation.
 - **Override flag.** `--allow-open`, on resolve, trellis, answer and supersede. It says what is overridden and matches `--allow-unknown-refs`. `--force` was rejected: glean already uses it with another meaning.
 - **Defer reason.** Required: `seeds defer <id> -r "revisit when ..."`. A bare `seeds defer` fails loudly and prints the right form.
 - **Versions.** The reader release is 0.7.4, a patch, because it only adds. The writer release is 0.8.0, a minor bump, because it breaks existing usage. The agent tags both locally. Ryan pushes the tags and moves the flake pin.
+
+## RULED 2026-12-02 (Ryan): seeds list filters by marker
+
+Ryan, verbatim: "seeds list should have filter for markers". `seeds list --mark <marker>` is part of the markers bead (seeds-5nl0). It includes terminal seeds without `--all`, because markers are set at resolution.
+
+The proposal was filed as 13 beads on 2026-12-02 (0.7.4: seeds-8pfo, seeds-oy12, seeds-nd5n; 0.8.0: seeds-29ml, seeds-acae, seeds-0aa4, seeds-5nl0, seeds-ndem, seeds-a8sy, seeds-tgh2, seeds-7btb, seeds-a30f, seeds-zlco). Ryan asked to merge this branch and start the build.
