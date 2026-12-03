@@ -1,11 +1,11 @@
 ---
 name: tend
-description: Use when the user wants to review a related set of seeds and rule on them one topic at a time — "tend these seeds", "walk me through the seeds", "a seeds feedback session". Builds a queue of topics, shows each seed with full context and asks for its ruling through AskUserQuestion, and clears the session between topics (automatically inside herdr). `/seeds:tend next` continues the saved queue after a /clear.
+description: Use when the user wants to review a related set of seeds and rule on them one topic at a time — "tend these seeds", "walk me through the seeds", "a seeds feedback session". Builds a queue of topics, discusses each seed in prose with full context and a recommendation, confirms each ruling before it writes anything, and clears the session between topics (automatically inside herdr). `/seeds:tend next` continues the saved queue after a /clear.
 ---
 
 # Tend a set of seeds
 
-Tending takes existing seeds to rulings, one topic at a time. A **topic** is one seed plus the parent, child or related seeds that the user groups with it. Each topic gets its own cleared session, so one topic's context never crowds out the next. The rulings are in seed seeds-x6m0.
+Tending takes existing seeds to rulings, one topic at a time, through discussion. A **topic** is one seed plus the parent, child or related seeds that the user groups with it. Each topic gets its own cleared session, so one topic's context never crowds out the next. The rulings are in seed seeds-x6m0.
 
 Tending is for a focused set: preparation before a few seeds are built, or a review of one cluster. It is never a review of the whole store. You tend a bed, not the garden.
 
@@ -68,6 +68,8 @@ Ask the user, with AskUserQuestion, to accept the proposed topics or to change t
 
 This is the only trim gate. Later sessions do not repeat it.
 
+The trim gate and the end-of-topic choice are the only places this skill uses AskUserQuestion. Both are mechanical choices about the queue. Every ruling on a seed goes through discussion in prose.
+
 ### 4. Write the queue before anything else
 
 Write the whole queue to the queue file now, before you present the first topic. The first /clear erases tier 1. A queue that is not on disk is lost.
@@ -88,35 +90,40 @@ Take the seeds of the topic one at a time. Present the parent before its childre
 
 Run `seeds show <id>` and `seeds questions --seed <id>`. Read the related seeds that the context block will cite. Check what shipped: read the commits and the code that the seed names. Do not change anything yet.
 
-### 2. Write a prose context block
+### 2. Open the discussion in prose
 
-AskUserQuestion shows no context of its own, so the prose must do that work. Cover these points:
+Tending is a discussion, not a form. Write one message in prose, and end your turn with it. Cover these points:
 
 - What the seed proposed.
 - Where the deliberation stands now.
 - What shipped, with commit SHAs.
 - What is stale.
 - What is still unsettled.
+- **Your view.** Say what you would rule and why. If the evidence points both ways, say that, and say what would settle it.
 
-Gloss every seed ID you mention with its title and why it matters here. The user does not recognize IDs.
+Then ask the seed's open questions in plain text. For each question, give the options you see, what each one does, and which one you recommend. Make each question stand alone. The user does not recognize IDs, so gloss every seed ID you mention with its title and why it matters here.
 
-### 3. Ask one AskUserQuestion call
+**Do not use AskUserQuestion for a seed.** Its dialog can hide the text before it, and that text is the context. Its option chips also push the user toward a choice before the discussion has happened. Ask in prose, end the turn, and let the user answer in their own words.
 
-Put the seed's open questions and its disposition into one call. A call holds up to four questions. The disposition options are:
+### 3. Discuss, then confirm the ruling
 
-- **Resolve** — the deliberation is complete.
-- **Defer** — park it; it is not for now.
-- **Abandon** — drop it.
-- **Keep exploring** — leave it open.
-- **Promote to a bead** — the seed is ready to build.
+Answer the user's reply as a discussion. Push back where the evidence disagrees with them. Bring in more evidence when they ask for it. Take as many turns as the seed needs.
 
-Chips carry the ruling. The prose and the notes field carry the reasoning. Do not turn a question whose answer is an argument into chips. Ask that question in prose, because four invented options would anchor the answer and lose the reasoning.
+When the discussion settles, state the ruling you will record in one line of plain text, with its reason. For example: "Record: defer seeds-ab12 (one file per seed), because the release does not need it. OK?" The dispositions are:
 
-A preview on the disposition question can show the consequence of each option. For example, it can show which seeds become resolved, and which parent stays blocked. Only `resolved` and `abandoned` are terminal. One open child keeps its parent blocked, and a deferral does not change that.
+- **Resolve**: the deliberation is complete.
+- **Defer**: park it, because it is not for now.
+- **Abandon**: drop it.
+- **Keep exploring**: leave it open.
+- **Promote to a bead**: the seed is ready to build.
 
-### 4. Write the answers back, then move on
+Name the consequences that the user cannot see. Only `resolved` and `abandoned` are terminal. One open child keeps its parent blocked, and a deferral does not change that.
 
-Write back before you present the next seed. Pass prose through a quoted heredoc (`<<'EOF'`), so that backticks in the text do not run as commands.
+Write nothing until the user agrees. A reply that changes the ruling is a new proposal, so confirm it again. "No ruling yet" is a valid result, and the seed stays open.
+
+### 4. Write the ruling back, then move on
+
+Write back before you present the next seed. Record the reasoning from the discussion, not only the outcome. Pass prose through a quoted heredoc (`<<'EOF'`), so that backticks in the text do not run as commands.
 
 - **An answer to a question seed:** `seeds answer <question-id> "<answer>"`.
 - **The reasoning:** `seeds update <id> --append -` with a note that starts `RULED YYYY-MM-DD:`.
