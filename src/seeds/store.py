@@ -50,6 +50,7 @@ from seeds.legacy import JSONL_FILE
 from seeds.models import (
     DEFAULT_PREFIX,
     RelationType,
+    SeedMark,
     SeedStatus,
     is_valid_prefix,
     iter_id_ref_snippets,
@@ -372,6 +373,7 @@ class Store:
         status: SeedStatus | None = None,
         seed_type: str | None = None,
         tag: str | None = None,
+        mark: SeedMark | None = None,
         include_terminal: bool = False,
         since: datetime | None = None,
         sort_by: str = "created",
@@ -393,6 +395,8 @@ class Store:
             if seed_type is not None and record.seed_type != seed_type:
                 continue
             if tag is not None and tag not in record.tags:
+                continue
+            if mark is not None and mark not in record.marks:
                 continue
             if since is not None and record.updated_at < since:
                 continue
