@@ -128,7 +128,7 @@ Write back before you present the next seed. Record the reasoning from the discu
 - **An answer to a question seed:** `seeds answer <question-id> "<answer>"`.
 - **The reasoning:** `seeds update <id> --append -` with a note that starts `RULED YYYY-MM-DD:`.
 - **Resolve:** `seeds resolve <id> -r "<what was decided>"`.
-- **Defer:** append the reason first, then `seeds defer <id>`. `defer` takes no reason flag.
+- **Defer:** `seeds defer <id> -r "revisit when <condition>"`. The reason is required and says when to revisit. `defer` appends it to the body as a dated `DEFERRED YYYY-MM-DD:` line.
 - **Abandon:** `seeds abandon <id> -r "<reason>"`.
 - **Keep exploring:** `seeds explore <id>` if the seed is still `captured`.
 - **Promote to a bead:** follow the seeds:seeds-to-beads skill for this seed.
