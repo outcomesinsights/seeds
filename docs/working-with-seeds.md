@@ -14,9 +14,9 @@ Seeds is a place to put thoughts that aren't ready to be tasks. Each seed
 has an ID, a title, a body, a status (`captured`, `resolved`, `deferred`,
 `abandoned`), and optional tags, parents, children, and links to other
 seeds. Open questions are a list in the body, under `## Open questions`.
-The whole graph lives in a tiny SQLite database under `.seeds/` plus a
-git-trackable JSONL export. The CLI is a thin layer over the database; the
-expectation is that an AI agent calls it on your behalf during normal
+The whole graph lives in `.seeds/seeds/`, one markdown file per seed, tracked
+by git like source. There is no database and no export step. The CLI reads and
+writes those files; the expectation is that an AI agent calls it on your behalf during normal
 conversation.
 
 ## What it isn't
@@ -216,7 +216,7 @@ reasons they lost.
 
 You're working through a long, fiddly process — an ETL, a data audit, a
 migration. Every decision, discrepancy, and deferred question becomes a
-seed. By the end of the work, the seed database is _the_ record of what
+seed. By the end of the work, the seed store is _the_ record of what
 happened and why.
 
 This shape works best when most seeds end up `resolved` or `abandoned`. A
@@ -303,7 +303,7 @@ compaction; elsewhere, wire `seeds prime` into your tool's session-start hook.
 A few things you can borrow from how I run it day-to-day.
 
 **The "rejected" tag.** When a seed is `abandoned`, also tag it
-`rejected:<reason>`. A grep through your seed database for anything tagged
+`rejected:<reason>`. A grep through your seed store for anything tagged
 `rejected:` is the single most valuable artifact in the whole tool: it's a
 queryable list of "things we tried and didn't go with." This is the cure
 for re-fighting old arguments.
@@ -450,5 +450,5 @@ equivalent:
 - The README for the CLI reference.
 - `docs/seeds-philosophy-research.md` for the deeper origin/philosophy
   notes.
-- The seeds-about-seeds database (try `seeds list` in this repo) for the
+- The seeds-about-seeds store (try `seeds list` in this repo) for the
   most heavily-dogfooded example you'll find.
