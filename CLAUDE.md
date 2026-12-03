@@ -61,7 +61,7 @@ ______________________________________________________________________
 ## Status
 
 - **Active**
-- Last meaningful work: 2026-11 (v0.7.3 released 2026-11-18; main is the integration branch)
+- Last meaningful work: 2026-12 (v0.7.4 released 2026-12-03; main is the integration branch)
 
 ## Tech Stack
 
@@ -130,7 +130,7 @@ which seeds
 
 - **`~/.nix-profile/bin/seeds`** — nix installed it (this is the case on titan).
   The flake input in home-manager's `flake.nix` is **pinned to a release
-  tag**: `git+https://github.com/outcomesinsights/seeds?ref=refs/tags/v0.7.3`
+  tag**: `git+https://github.com/outcomesinsights/seeds?ref=refs/tags/v0.7.4`
   (since 2026-10-12, seed seeds-sstq). So a deploy is exactly a release, and
   commits on main after the tag do not ship. To deploy a new release, push its
   tag, edit the tag in that URL, then `nix flake update seeds` and switch from
