@@ -15,10 +15,11 @@ Running mutating seeds commands as **smoke tests, experimentation, or self-valid
 Don't run any of these against this project's `.seeds/` to "see what happens" or to test the CLI itself:
 
 - `seeds create` / `seeds jot` / `seeds ask` - Creating throwaway seeds/questions
-- `seeds update` / `seeds explore` / `seeds resolve` / `seeds defer` / `seeds abandon` - Pretend state changes
+- `seeds update` / `seeds resolve` / `seeds defer` / `seeds abandon` / `seeds reopen` / `seeds supersede` - Pretend state changes
 - `seeds answer` - Throwaway answers
 - `seeds link` - Junk relationships
 - `seeds init` - Re-initialization (would clobber)
+- `seeds migrate` - Rewrites statuses across the whole store
 
 Use a temp directory for any of that — see "How to Test seeds Commands" below.
 
@@ -73,7 +74,7 @@ ______________________________________________________________________
 
 ## Purpose
 
-Captures thoughts, ideas, and questions with minimal friction ("jot") and tracks them through a lifecycle: captured -> exploring -> resolved/abandoned/deferred. Supports hierarchical seeds (parent/child), attached questions, tagging, and relationships between seeds. Designed for AI-assisted workflows with a `prime` command for context injection.
+Captures thoughts, ideas, and questions with minimal friction ("jot") and tracks the discussion through four statuses: `captured` (open), `deferred` (a decision to wait), `resolved` (a ruling exists) and `abandoned` (dropped without a ruling). The 0.8.0 model retired `exploring`, and `seeds migrate` remaps it to `captured`. `seeds prime --full` says when to use each status. Supports hierarchical seeds (parent/child), attached questions, tagging, and relationships between seeds. Designed for AI-assisted workflows with a `prime` command for context injection.
 
 ## Key Entry Points
 
@@ -95,8 +96,10 @@ uv run seeds jot "Quick thought"     # Minimal friction capture
 uv run seeds create -t "Title"       # Full seed creation
 uv run seeds list                    # List non-terminal seeds
 uv run seeds show <id>               # Show seed details
-uv run seeds explore <id>            # Start exploring
-uv run seeds resolve <id>            # Mark resolved
+uv run seeds resolve <id> -r "ruling"   # The discussion is over (--asks-for-work when beads follow)
+uv run seeds defer <id> -r "revisit when ..."   # Wait until the condition holds (-r is required)
+uv run seeds reopen <id> -r "new fact"   # Back to captured
+uv run seeds migrate                 # Once per store after upgrading to 0.8.0
 uv run seeds trellis <id> --to <file> --as "<principle>"   # Record a matured seed as a durable trellis
 uv run seeds ask "?" --seed=<id>     # Attach question
 uv run seeds answer <q-id> "answer"  # Answer question
@@ -154,11 +157,12 @@ cleanup, not a step in a reinstall.
 
 ## Domain Concepts
 
-- **Seed**: An idea at any stage (captured/exploring/deferred/resolved/abandoned)
+- **Seed**: An idea at any stage (captured/deferred/resolved/abandoned). `exploring` is legacy and read only.
+- **Marker**: `asks-for-work` (set by `resolve --asks-for-work`) or `trellis` (set by `seeds trellis`). A marker is never removed.
 - **SeedType**: an arbitrary string. idea, question, decision, exploration and concern are the standard set, but the vocabulary is open — only `question` carries behavior. `seeds doctor` lists non-standard types; `seeds retype` remaps them.
-- **Question**: First-class object attached to a seed with open/answered/deferred status
+- **Open questions**: an `## Open questions` list in a seed's body, ruled by an appended dated `RULED YYYY-MM-DD (who): ...` line. Question seeds (`seeds ask`) still work.
 - **Hierarchical IDs**: Children use `parent-id.N` format (e.g., `seed-a1b2.1`)
-- **Blocked**: A seed with unresolved children cannot be resolved
+- **Blocked**: a `captured` child, a `captured` question seed, or an open-questions list with no RULED line after it holds a seed open, and `seeds resolve` refuses it (`src/seeds/gate.py`). A deferred child or question seed does not block.
 - **Store**: `.seeds/seeds/<id>.md`, one file per seed, tracked by git. There is no database and nothing to sync — a command writes the file before it returns. `docs/storage-format.md` is normative.
 
 ## Principles
