@@ -350,6 +350,25 @@ class TestBlocking:
 
         assert not store.is_blocked("seeds-a1")
 
+    def test_not_blocked_by_a_deferred_child(self, store):
+        """Deferring is a decision, so the parent's discussion can be over."""
+        add(store, "seeds-a1")
+        add(store, "seeds-a1.1", status=SeedStatus.DEFERRED)
+        assert not store.is_blocked("seeds-a1")
+
+    def test_blocked_by_an_unanswered_body_question_list(self, store):
+        add(store, "seeds-a1", body="## Open questions\n\n- Which?\n")
+        assert store.is_blocked("seeds-a1")
+        assert [r.id for r in store.blocked()] == ["seeds-a1"]
+
+    def test_not_blocked_once_a_dated_ruling_follows_the_list(self, store):
+        add(
+            store,
+            "seeds-a1",
+            body="## Open questions\n\n- Which?\n\n## RULED 2026-12-02: this one.\n",
+        )
+        assert not store.is_blocked("seeds-a1")
+
     def test_blocked_lists_only_non_terminal_seeds(self, store):
         add(store, "seeds-a1")
         add(store, "seeds-a1.1")
