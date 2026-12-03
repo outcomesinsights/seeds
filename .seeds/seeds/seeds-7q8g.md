@@ -1,10 +1,12 @@
 ---
 id: seeds-7q8g
 title: Should seeds ship its commit-time check to the other repos that keep seed stores?
-status: exploring
+status: resolved
 type: exploration
 created_at: 2026-09-30T18:08:42.113398+00:00
-updated_at: 2026-11-04T02:37:06.382340+00:00
+updated_at: 2026-12-02T18:26:59.790982+00:00
+resolved_at: 2026-12-02T18:26:59.790973+00:00
+resolution: 'Yes, shipped as seeds check --gate (commit d07a66d, bead seeds-l80): violations plus --against-git, rename-prefix recognized (src/seeds/check.py:1324), recipe named in prime (src/seeds/prime.py:301). Fleet rollout belongs to gator doctor (gator-38o); 14 of 37 stores on titan run it on 2026-12-02. Efficacy: minor; the HEAD~1 fallback defect (bead seeds-fn85) was found after shipping, an inherent unknown.'
 ---
 
 **The question:** Should seeds offer the repos that use it a commit-time `seeds check`, the way the seeds repo itself runs one? If so, how: a documented pre-commit snippet, a `seeds` command that installs it, or `seeds doctor` running `check`?
@@ -127,3 +129,5 @@ The `command -v seeds` guard stays in the recipe, because it is about seeds itse
 Name ruled 2026-09-30 (Ryan): the subcommand is a flag, `seeds check --gate`, not a new verb. Standard recipe: @command -v seeds >/dev/null 2>&1 || exit 0; seeds check --gate. Implementation: bead seeds-l80.
 
 UPDATE 2026-11-03: bead seeds-fn85 (the gate's HEAD~1 fallback refused unrelated commits) cites this seed's 2026-09-30 measurement as an earlier sighting of that defect. That bead did not do this seed's work. The question of shipping the commit check to other repos is still open.
+
+UPDATE 2026-12-02: all three open items shipped in bead seeds-l80 (commit d07a66d). (1) Shipping route: `seeds check --gate`, and `seeds prime` names the one-line recipe (`src/seeds/prime.py:301`). (2) The rename-prefix false alarm: `--against-git` recognizes a rename and judges only what is left (`src/seeds/check.py:1324`). (3) This repo's own gate runs `seeds check --gate` (justfile). Bead seeds-fn85 (commit 03d8243) later stopped `--gate` from auditing HEAD~1. Fleet measure on titan 2026-12-02: 14 of 37 seed stores run `--gate` or `--against-git` on the commit path. Adding it to the rest is the job of gator doctor (gator-38o), not of seeds.

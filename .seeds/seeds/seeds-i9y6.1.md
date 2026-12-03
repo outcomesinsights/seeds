@@ -1,11 +1,13 @@
 ---
 id: seeds-i9y6.1
 title: Why is seeds prime not injected at session start the way bd prime is, and should the seeds plugin add the hook?
-status: exploring
+status: resolved
 type: question
 parent: seeds-i9y6
 created_at: 2026-09-30T19:56:30.176056+00:00
-updated_at: 2026-09-30T20:07:39.238051+00:00
+updated_at: 2026-12-02T18:27:00.643710+00:00
+resolved_at: 2026-12-02T18:27:00.643700+00:00
+resolution: "Shipped: the plugin injects seeds prime at SessionStart and PreCompact (src/seeds/plugin/claude-plugin/.claude-plugin/plugin.json; commit d7eabef, bead seeds-oiy), with the doctor plugin check (b0afd6c, bead seeds-p7ns). Efficacy: minor; the hook's guard for a missing seeds binary was never ruled (planning miss, recorded in the 2026-12-02 note)."
 tags:
   - cutting
 ---
@@ -114,3 +116,5 @@ tags:
 - (b) `seeds init` also runs `seeds skills install`, or offers to, so a new store comes with the hooks. It touches the user's Claude Code config from a store-init command, which may surprise.
 - (c) An alias with an honest name, since the command now installs session hooks as well as skills: `seeds setup claude`, mirroring `bd setup claude`, with `skills install` kept as an alias.
   Lean: (a) now, (c) as a rename when convenient. (b) only if (a) proves insufficient.
+
+UPDATE 2026-12-02: shipped. The plugin manifest `src/seeds/plugin/claude-plugin/.claude-plugin/plugin.json` runs `seeds prime` on SessionStart and PreCompact (commit d7eabef, bead seeds-oiy). Option (a), the doctor plugin check, shipped in b0afd6c (bead seeds-p7ns). Option (c) shipped as `seeds setup claude` (seeds-n4m1). Option (b) was conditional on (a) failing, so it correctly did not ship. Divergences: the short prime is about 230 characters longer than the approved draft and is still under the 3,500-character budget. Open point 4, a guard in the hook for a host where `seeds` is not on PATH, was never ruled, and the hook has no guard.

@@ -1,10 +1,12 @@
 ---
 id: seeds-x6m0
 title: 'Seed walkthrough format: prose context block + AskUserQuestion chips, scoped to a related set — validated on the seeds-147 cluster'
-status: exploring
+status: resolved
 type: decision
 created_at: 2026-08-27T13:41:42.138187+00:00
-updated_at: 2026-12-02T20:11:07.183074+00:00
+updated_at: 2026-12-03T04:55:09.379470+00:00
+resolved_at: 2026-12-02T18:27:02.747042+00:00
+resolution: 'Shipped and trialled: the seeds:tend skill (skills/tend/SKILL.md) and the herdr clear helper (skills/tend/tend_clear.py). In real use, 12 of 13 automatic clears worked across 3 repos (2026-11-03 to 2026-12-02); the one failure stopped safely (2026-12-02 note). Efficacy: minor; the bead named the removed seeds suggest, a planning miss.'
 tags:
   - ai-ux
   - walkthrough
@@ -159,6 +161,8 @@ UPDATE 2026-11-03 (loop closed against shipped code, seed kept open by Ryan's ru
 Efficacy: minor tweaking. The bead named `seeds suggest --open-only` for tier 3, and 0.7 had removed that command, so the skill uses `seeds search`. This was a planning miss. A better bead would have checked every command it named against `seeds --help`. The relayed rulings also conflicted with the 2026-08-27 no-trim-gate ruling, and the conflict was caught before the beads were written.
 
 Still open: Ryan has not run the live trial in a real herdr pane, and the cold-open scoping is provisional until real use. Resolve this seed after the trial and a first real tending session.
+
+UPDATE 2026-12-02: the live trial condition is met. The helper logs in `~/.local/state/seeds/tend/logs/` on titan show 13 clear-and-continue runs from 2026-11-03 to 2026-12-02 in code_set_catalog, jigsaw-diagram-editor and loinc. 12 succeeded. The run on 2026-12-02 09:25 in code_set_catalog failed: herdr accepted `/clear`, but no SessionStart hook wrote the marker within 60 s. The helper therefore did not send `/seeds:tend next` and printed the manual fallback, which is the designed behavior. The cause is not investigated. Real tending sessions ran with queue files in code_set_catalog (2026-12-02) and loinc (2026-11-17). No one has recorded a problem with the cold-open scoping.
 
 ## RULED 2026-12-02: discussion first, buttons only to confirm (@aguynamedryan)
 

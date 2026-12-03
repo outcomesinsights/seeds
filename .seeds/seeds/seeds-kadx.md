@@ -1,10 +1,12 @@
 ---
 id: seeds-kadx
 title: seeds init leaves .seeds/seeds/ empty, so git drops it and a worktree of a new project reads as uninitialized
-status: exploring
+status: resolved
 type: question
 created_at: 2026-11-19T04:52:06.002813+00:00
-updated_at: 2026-11-19T04:57:02.345616+00:00
+updated_at: 2026-12-02T18:26:58.935540+00:00
+resolved_at: 2026-12-02T18:26:58.935531+00:00
+resolution: 'Shipped (b)+(c) as ruled: store_initialized() treats .seeds/config.yaml as the marker, and a missing seeds/ dir is an empty store (src/seeds/store.py:171; commit de463c6, bead seeds-vpif; tests/test_config_marks_store.py). Efficacy: no tweaking; the bead also found that (c) already existed in write_seed_file.'
 tags:
   - init
   - worktree

@@ -1,10 +1,12 @@
 ---
 id: seeds-wmge
 title: 'A write on an unknown seed ID fails invisibly when stderr is silenced: suggest near IDs, and tell agents not to silence writes'
-status: captured
+status: resolved
 type: idea
 created_at: 2026-11-05T13:57:41.923391+00:00
-updated_at: 2026-11-05T14:13:57.352589+00:00
+updated_at: 2026-12-02T18:26:59.368913+00:00
+resolved_at: 2026-12-02T18:26:59.368905+00:00
+resolution: "Shipped both standing rulings: unknown-ID refusals add one hint (a bead, an exact corrected ID, or this store's prefix; no edit distance) at not_found_hint() in src/seeds/cli.py:1481 (commit 8609100, bead seeds-ptxi); prime says not to discard a write's stderr (src/seeds/prime.py:361, commit a3960cc, bead seeds-zb4m). Efficacy: no tweaking; the measurement of 86 refusals before the build replaced the first plan (edit distance), which would have misled agents."
 tags:
   - agent-ux
   - errors
