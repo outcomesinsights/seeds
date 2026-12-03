@@ -22,6 +22,23 @@ class SeedStatus(Enum):
     ABANDONED = "abandoned"  # Decided not to pursue
 
 
+class SeedMark(StrEnum):
+    """The closed set of command-set markers a seed file may carry (``marks``).
+
+    Separate from ``tags`` so that tags stay fully user-defined (ruled
+    2026-12-02, seeds-txeg). Only commands set a mark: ``seeds trellis`` sets
+    ``trellis`` and ``seeds resolve --asks-for-work`` sets ``asks-for-work``,
+    both from 0.8.0. A tag edit never touches one. An unknown value is a read
+    error, like an unknown status (docs/storage-format.md §3).
+
+    A ``StrEnum`` so a list of marks sorts and compares like the strings it
+    stores.
+    """
+
+    TRELLIS = "trellis"
+    ASKS_FOR_WORK = "asks-for-work"
+
+
 class SeedType(StrEnum):
     """The standard seed vocabulary — a suggestion, not a constraint.
 
@@ -62,6 +79,12 @@ class RelationType(Enum):
     offered on ``seeds link --type``: a user picks the forward direction and
     the writer lays down the far end.
 
+    ``SUPERSEDES`` is directional too (ruled 2026-12-02, seeds-txeg). The NEWER
+    seed stores ``supersedes`` naming the older one, and the older seed stores
+    ``SUPERSEDED_BY`` naming the newer one. Neither is offered on ``seeds link
+    --type``: the 0.8.0 verb ``seeds supersede`` is the only writer, because it
+    also changes the older seed's status.
+
     ``ANSWERS`` was removed 2026-08-31. It was vestigial — ``seeds answer``
     stores an answer as the question-seed's own content and re-stamps
     ``resolved_at``, and never created an edge — so the corpus held zero of
@@ -73,6 +96,8 @@ class RelationType(Enum):
     RELATES_TO = "relates-to"  # Symmetric: stored as itself at both ends
     QUESTIONS = "questions"  # Directed: question-seed → seed it asks about
     QUESTIONED_BY = "questioned-by"  # The stored inverse of QUESTIONS
+    SUPERSEDES = "supersedes"  # Directed: newer seed → the seed it replaces
+    SUPERSEDED_BY = "superseded-by"  # The stored inverse of SUPERSEDES
 
 
 def generate_id(prefix: str = "seed") -> str:

@@ -41,7 +41,7 @@ from seeds.jsonexport import (
     read_corpus,
     record_to_dict,
 )
-from seeds.models import RelationType, SeedStatus
+from seeds.models import RelationType, SeedMark, SeedStatus
 from seeds.seedfile import SeedEdge, SeedRecord, write_seed
 
 CREATED = datetime(2026, 8, 28, 14, 2, 11, 481293, tzinfo=UTC)
@@ -106,6 +106,7 @@ class TestRecordShape:
             resolved_at=RESOLVED,
             resolution="Ruled by @aguynamedryan.",
             tags=["storage", "0.7"],
+            marks=[SeedMark.TRELLIS, SeedMark.ASKS_FOR_WORK],
             relationships=[SeedEdge("seeds-xyz", RelationType.RELATES_TO, EDGE_AT)],
             converted_at=CONVERTED,
             body="The deliberation.\n",
@@ -118,6 +119,7 @@ class TestRecordShape:
             "seed_type": "decision",
             "parent": "seeds-abc",
             "tags": ["storage", "0.7"],
+            "marks": ["trellis", "asks-for-work"],
             "created_at": "2026-08-28T14:02:11.481293+00:00",
             "updated_at": "2026-08-30T09:41:07.220118+00:00",
             "resolved_at": "2026-08-31T08:00:00+00:00",
@@ -145,7 +147,28 @@ class TestRecordShape:
         assert minimal["converted_at"] is None
         assert minimal["resolution"] == ""
         assert minimal["tags"] == []
+        assert minimal["marks"] == []
         assert minimal["relationships"] == []
+
+    def test_supersede_edges_export_like_any_other_edge(self):
+        newer = record(
+            relationships=[
+                SeedEdge("seeds-old", RelationType.SUPERSEDES, EDGE_AT),
+                SeedEdge("seeds-zzz", RelationType.SUPERSEDED_BY, EDGE_AT),
+            ]
+        )
+        assert record_to_dict(newer)["relationships"] == [
+            {
+                "target_id": "seeds-old",
+                "rel_type": "supersedes",
+                "created_at": "2026-08-29T10:00:00+00:00",
+            },
+            {
+                "target_id": "seeds-zzz",
+                "rel_type": "superseded-by",
+                "created_at": "2026-08-29T10:00:00+00:00",
+            },
+        ]
 
     def test_no_format_version(self):
         """The frozen format has no version, so neither does its stream (§8)."""

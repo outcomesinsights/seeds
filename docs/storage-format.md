@@ -218,6 +218,7 @@ makes a single line of it worth reading — see §9.1.
 | `resolved_at`   | timestamp                  | iff `status` is terminal      |
 | `resolution`    | string                     | optional                      |
 | `tags`          | block sequence of strings  | optional                      |
+| `marks`         | block sequence, closed set | optional, set by commands     |
 | `relationships` | block sequence of mappings | optional                      |
 | `converted_at`  | timestamp                  | written by the converter only |
 
@@ -226,7 +227,7 @@ not depend on it — but a *writer* must produce it, so that re-writing an
 unchanged seed is a byte-level no-op and a real edit shows as a small diff.
 
 **Optional fields are omitted when empty.** A writer never emits `tags: []`,
-`resolution: ""`, or an empty block sequence. Absent and empty are the same
+`marks: []`, `resolution: ""`, or an empty block sequence. Absent and empty are the same
 state, and having one representation for it is what makes the format
 byte-idempotent.
 
@@ -342,6 +343,27 @@ worth keeping. `seeds check --smells` reports it as
 
 See §4. Omitted entirely when the seed has no tags.
 
+### `marks` (block sequence of strings, closed set, optional)
+
+Markers that a **command** sets, kept in their own field so that `tags` stay
+fully user-defined (@aguynamedryan, ruled 2026-12-02 in `seeds-txeg`). The
+shape is the shape of `tags` (§4): a block sequence of strings, omitted entirely
+when the seed has none.
+
+The set of values is **closed**. Exactly these values are legal:
+
+`trellis` · `asks-for-work`
+
+An unknown value is a **read error**, like an unknown `status`.
+
+- `trellis` is set by `seeds trellis`.
+- `asks-for-work` is set by `seeds resolve --asks-for-work`.
+
+Both commands set their mark from 0.8.0. The 0.7.4 reader accepts the field
+before any writer sets it, because a 0.7.3 reader refuses the whole store on an
+unknown key (§7). A tag edit (`seeds update --tags`, `--add-tag`,
+`--remove-tag`) never changes `marks`.
+
 ### `relationships` (block sequence of mappings, optional)
 
 See §5. Omitted entirely when the seed has no edges.
@@ -425,13 +447,22 @@ checking cannot tell which of the two files is the wrong one.
 | ---------------------- | --------------------- | ----------- |
 | `relates-to`           | `relates-to`          | symmetric   |
 | `questions`            | `questioned-by`       | directional |
+| `supersedes`           | `superseded-by`       | directional |
 
-Those three strings are the closed set of legal `rel_type` values.
+Those five strings are the closed set of legal `rel_type` values.
 `questioned-by` is a storage-side name introduced by this document to satisfy the
 both-ends rule; today's `RelationType` in `models.py` has no such member, so
 phase 2 adds it when it builds the writer. Adding a further type in future means
 adding its inverse in the same change — a directional type with no inverse cannot
 be stored in this format at all.
+
+**`supersedes` is a replacement link** (@aguynamedryan, ruled 2026-12-02 in
+`seeds-txeg`). A ruling that reverses an earlier ruling is common, and 20 seeds
+carried a `superseded` tag with no command behind it. The NEWER seed stores
+`supersedes`, naming the older seed. The older seed stores `superseded-by`,
+naming the newer seed. The 0.7.4 reader accepts both types. Their only writer is
+the 0.8.0 verb `seeds supersede <old> --by <new>`, because it also changes the
+older seed's status, so `seeds link --type` does not offer either type.
 
 **`answers` is dropped** (@aguynamedryan, ruled 2026-08-31). An earlier draft of
 this document listed `answers`/`answered-by` as a fourth and fifth string. The

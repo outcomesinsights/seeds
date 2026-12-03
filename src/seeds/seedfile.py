@@ -51,7 +51,7 @@ from pathlib import Path
 import mdformat
 from markdown_it import MarkdownIt
 
-from seeds.models import RelationType, SeedStatus
+from seeds.models import RelationType, SeedMark, SeedStatus
 
 # --- Layout (§1) -------------------------------------------------------------
 
@@ -81,15 +81,16 @@ FIELD_ORDER = (
     "resolved_at",
     "resolution",
     "tags",
+    "marks",
     "relationships",
     "converted_at",
 )
 
 _REQUIRED_FIELDS = ("id", "title", "status", "type", "created_at", "updated_at")
 
-#: The two keys whose value is a block sequence (§4). Every other key in
+#: The keys whose value is a block sequence (§4). Every other key in
 #: :data:`FIELD_ORDER` holds one scalar; there is no third shape.
-_SEQUENCE_FIELDS = frozenset({"tags", "relationships"})
+_SEQUENCE_FIELDS = frozenset({"tags", "marks", "relationships"})
 
 #: §5. The keys of one relationship mapping, in emission order.
 EDGE_KEYS = ("target_id", "rel_type", "created_at")
@@ -103,6 +104,8 @@ _INVERSE = {
     RelationType.RELATES_TO: RelationType.RELATES_TO,
     RelationType.QUESTIONS: RelationType.QUESTIONED_BY,
     RelationType.QUESTIONED_BY: RelationType.QUESTIONS,
+    RelationType.SUPERSEDES: RelationType.SUPERSEDED_BY,
+    RelationType.SUPERSEDED_BY: RelationType.SUPERSEDES,
 }
 
 
@@ -193,6 +196,7 @@ class SeedRecord:
     resolved_at: datetime | None = None
     resolution: str = ""
     tags: list[str] = field(default_factory=list)
+    marks: list[SeedMark] = field(default_factory=list)
     relationships: list[SeedEdge] = field(default_factory=list)
     converted_at: datetime | None = None
     body: str = ""
@@ -804,6 +808,7 @@ def _build_record(path: Path, values: dict[str, _Block], body: str) -> SeedRecor
         resolved_at=resolved_at,
         resolution=resolution_pair[0] if resolution_pair is not None else "",
         tags=_build_tags(path, values),
+        marks=_build_marks(path, values),
         relationships=_build_edges(path, values),
         converted_at=converted_at,
         body=body,
@@ -830,6 +835,37 @@ def _build_tags(path: Path, values: dict[str, _Block]) -> list[str]:
             raise _fail(path, "empty tag", field_name="tags", value=tag, line=item.line)
         tags.append(tag)
     return tags
+
+
+def _build_marks(path: Path, values: dict[str, _Block]) -> list[SeedMark]:
+    """The ``marks`` sequence: a closed set, so an unknown value is an error."""
+    block = values.get("marks")
+    if block is None:
+        return []
+    if block.items is None:
+        raise _fail(path, "expected a block sequence", field_name="marks")
+    marks: list[SeedMark] = []
+    for item in block.items:
+        if item.scalar is None:
+            raise _fail(
+                path,
+                "marks is a sequence of strings, not of mappings",
+                field_name="marks",
+                line=item.line,
+            )
+        text = _decode_scalar(path, "marks", item.scalar.text, item.scalar.line)
+        try:
+            marks.append(SeedMark(text))
+        except ValueError as exc:
+            allowed = ", ".join(m.value for m in SeedMark)
+            raise _fail(
+                path,
+                f"marks is a closed set ({allowed})",
+                field_name="marks",
+                value=text,
+                line=item.line,
+            ) from exc
+    return marks
 
 
 def _build_edges(path: Path, values: dict[str, _Block]) -> list[SeedEdge]:
@@ -1307,6 +1343,9 @@ def render_seed_file(
     if record.tags:
         out.append("tags:")
         out.extend(f"  - {_encode_scalar(tag)}" for tag in record.tags)
+    if record.marks:
+        out.append("marks:")
+        out.extend(f"  - {_encode_scalar(str(mark))}" for mark in record.marks)
     if record.relationships:
         out.append("relationships:")
         for edge in record.relationships:
@@ -1380,6 +1419,15 @@ def _validate_for_write(record: SeedRecord) -> None:
         if not tag.strip() or "\n" in tag:
             raise _fail(
                 None, "tag must be one non-empty line", field_name="tags", value=tag
+            )
+    allowed_marks = {mark.value for mark in SeedMark}
+    for mark in record.marks:
+        if mark not in allowed_marks:
+            raise _fail(
+                None,
+                f"marks is a closed set ({', '.join(m.value for m in SeedMark)})",
+                field_name="marks",
+                value=mark,
             )
     for edge in record.relationships:
         if not is_valid_id(edge.target_id):

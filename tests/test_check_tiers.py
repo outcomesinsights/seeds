@@ -810,8 +810,8 @@ class TestDeletionsAreSubsumed:
 
         findings = check_against_git(seeds_dir).findings
         # Every scored field lost 40 of 100 values, so every one is named:
-        # the 12 format fields less updated_at, which is not scored (seeds-euzf).
-        assert codes(findings) == ["mass-field-rewrite"] * 11
+        # the 13 format fields less updated_at, which is not scored (seeds-euzf).
+        assert codes(findings) == ["mass-field-rewrite"] * 12
         assert all("40 deleted" in f.message for f in findings)
         assert any("title differs on 40 of 100" in f.message for f in findings)
         assert not any("updated_at differs" in f.message for f in findings)
@@ -821,7 +821,7 @@ class TestDeletionsAreSubsumed:
         for path in (seeds_dir / "seeds").glob("*.md"):
             path.unlink()
         findings = check_against_git(seeds_dir).findings
-        assert codes(findings) == ["mass-field-rewrite"] * 11
+        assert codes(findings) == ["mass-field-rewrite"] * 12
         assert all("100% of the corpus" in f.message for f in findings)
 
 

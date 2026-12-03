@@ -119,6 +119,26 @@ same bucket.
 """
 
 
+LEGACY_REL_TYPES = frozenset(
+    {RelationType.RELATES_TO, RelationType.QUESTIONS, RelationType.QUESTIONED_BY}
+)
+"""The ``rel_type`` values a pre-0.7 store can hold, and so the only ones read.
+
+:class:`~seeds.models.RelationType` grew ``supersedes`` and ``superseded-by``
+in 0.7.4, long after the legacy stores froze. No pre-0.7 store holds either,
+and the converter's edge folding knows only these three, so a legacy row that
+names a newer type is refused like any other unreadable value.
+"""
+
+
+def legacy_relation_type(raw: str) -> RelationType:
+    """``raw`` as a legacy edge type. Raises ``ValueError`` outside the set."""
+    rel_type = RelationType(raw)
+    if rel_type not in LEGACY_REL_TYPES:
+        raise ValueError(f"{raw!r} is not a pre-0.7 rel_type")
+    return rel_type
+
+
 class LegacyMissingTableError(LookupError):
     """A legacy store lacks a table the reader cannot do without.
 
@@ -328,7 +348,7 @@ class LegacyDatabase:
             if raw in VESTIGIAL_REL_TYPES:
                 continue
             try:
-                rel_type = RelationType(raw)
+                rel_type = legacy_relation_type(raw)
             except ValueError as exc:
                 raise LegacyRelationTypeError(
                     self.path, row["source_id"], row["target_id"], raw

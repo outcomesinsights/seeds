@@ -208,6 +208,9 @@ class TestBothSidesOfTheConversion:
         assert "converted_at" in conversion.fields
         for carried_over in ("title", "status", "tags", "created_at", "seed_type"):
             assert carried_over not in conversion.fields
+        # marks has no source in the old store either, but an empty one is no
+        # change: the export carries ``[]`` where the JSONL had no key at all.
+        assert "marks" not in conversion.fields
 
     def test_a_seed_born_after_conversion_has_no_jsonl_half(self, converted_repo):
         history = _history(converted_repo, "seeds-fresh")

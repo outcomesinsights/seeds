@@ -24,11 +24,15 @@ from __future__ import annotations
 import os
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
-from seeds.models import RelationType, SeedStatus
+from seeds.check import _COMPARED_FIELDS
+from seeds.jsonexport import record_to_dict
+from seeds.models import RelationType, SeedMark, SeedStatus
 from seeds.seedfile import (
+    FIELD_ORDER,
     SeedEdge,
     SeedFileError,
     SeedRecord,
@@ -221,12 +225,13 @@ class TestRender:
             "updated_at: 2026-08-28T14:02:11.481293+00:00\n"
             "---\n"
         )
-        for absent in ("tags:", "resolution:", "relationships:", "parent:"):
+        for absent in ("tags:", "marks:", "resolution:", "relationships:", "parent:"):
             assert absent not in text
 
     def test_field_order_is_fixed(self):
         record = canonical_record()
         record.resolution = "settled"
+        record.marks = [SeedMark.TRELLIS]
         record.converted_at = UPDATED
         head = render_seed_file(record).split("\n---\n", 1)[0]
         keys = [
@@ -245,6 +250,7 @@ class TestRender:
             "resolved_at",
             "resolution",
             "tags",
+            "marks",
             "relationships",
             "converted_at",
         ]
@@ -297,6 +303,7 @@ class TestRoundTrip:
     def test_every_field_survives(self, tmp_path):
         record = canonical_record()
         record.resolution = "ruled by @aguynamedryan"
+        record.marks = [SeedMark.ASKS_FOR_WORK, SeedMark.TRELLIS]
         record.converted_at = UPDATED
         path = write_seed(tmp_path, record)
         back = read_seed_file(path)
@@ -596,6 +603,98 @@ class TestStrictness:
             read_seed_file(path)
 
 
+class TestMarks:
+    """``marks``: command-set markers, a closed set kept apart from tags (§3)."""
+
+    # The canonical file with marks added, written out by hand: the key sits
+    # directly after tags, as a block sequence like tags (§4).
+    MARKED = CANONICAL.replace(
+        "  - format\nrelationships:",
+        "  - format\nmarks:\n  - trellis\n  - asks-for-work\nrelationships:",
+    )
+
+    def test_a_hand_written_marks_block_parses(self, tmp_path):
+        path = write_raw(tmp_path, "seeds-sdhc.4.md", self.MARKED)
+        expected = canonical_record()
+        expected.marks = [SeedMark.TRELLIS, SeedMark.ASKS_FOR_WORK]
+        assert read_seed_file(path) == expected
+
+    def test_marks_render_to_the_hand_written_bytes(self):
+        record = canonical_record()
+        record.marks = [SeedMark.TRELLIS, SeedMark.ASKS_FOR_WORK]
+        assert render_seed_file(record) == self.MARKED
+
+    def test_a_marked_file_rewrites_to_the_same_bytes(self, tmp_path):
+        path = write_raw(tmp_path, "seeds-sdhc.4.md", self.MARKED)
+        write_seed_file(path, read_seed_file(path))
+        assert path.read_text(encoding="utf-8") == self.MARKED
+
+    def test_an_unknown_mark_is_a_read_error(self):
+        text = self.MARKED.replace("  - asks-for-work\n", "  - pinned\n")
+        with pytest.raises(SeedFileError, match="marks is a closed set") as excinfo:
+            parse_seed_file(Path("/store/seeds-sdhc.4.md"), text)
+        assert "'pinned'" in str(excinfo.value)
+
+    def test_flow_marks_are_a_read_error(self):
+        text = frontmatter().replace("---\n\n", "marks: [trellis]\n---\n\n")
+        with pytest.raises(SeedFileError, match="block sequence"):
+            parse_seed_file(Path("/store/seeds-abc.md"), text)
+
+    def test_an_empty_marks_block_is_a_read_error(self):
+        text = frontmatter().replace("---\n\n", "marks:\n---\n\n")
+        with pytest.raises(SeedFileError, match="empty block sequence"):
+            parse_seed_file(Path("/store/seeds-abc.md"), text)
+
+    def test_the_writer_refuses_an_unknown_mark(self):
+        record = minimal_record()
+        record.marks = ["pinned"]  # type: ignore[list-item]
+        with pytest.raises(SeedFileError, match="marks is a closed set"):
+            render_seed_file(record)
+
+    def test_marks_are_read_from_their_own_key_only(self, tmp_path):
+        path = write_raw(tmp_path, "seeds-sdhc.4.md", self.MARKED)
+        back = read_seed_file(path)
+        assert back.tags == ["storage", "format"]
+
+
+class TestEveryFieldListAgrees:
+    """A frontmatter key added to FIELD_ORDER must reach every other list.
+
+    The second Khan review of seeds-txeg found eight independent lists of the
+    frontmatter fields. This fails when a field reaches FIELD_ORDER but not
+    the record, the JSON export, or the mass-rewrite comparison in check.
+    """
+
+    # Where a list names a field differently from the frontmatter key.
+    RENAMED: ClassVar[dict[str, str]] = {"type": "seed_type"}
+
+    # Fields deliberately absent from check's _COMPARED_FIELDS.
+    COMPARE_EXEMPT: ClassVar[set[str]] = {
+        # The join key: a changed id is a different file (deleted + added).
+        "id",
+        # Bumped by every edit, so scoring it counted the seeds a commit
+        # touched (ruled in seeds-ikkx, bead seeds-euzf).
+        "updated_at",
+    }
+
+    def test_the_record_carries_every_field(self):
+        attrs = set(SeedRecord.__dataclass_fields__)
+        missing = [f for f in FIELD_ORDER if self.RENAMED.get(f, f) not in attrs]
+        assert missing == []
+
+    def test_the_export_carries_every_field(self):
+        keys = set(record_to_dict(minimal_record()))
+        missing = [f for f in FIELD_ORDER if self.RENAMED.get(f, f) not in keys]
+        assert missing == []
+
+    def test_the_mass_rewrite_rule_compares_every_field(self):
+        compared = {name for _attr, name in _COMPARED_FIELDS}
+        missing = [
+            f for f in FIELD_ORDER if f not in compared and f not in self.COMPARE_EXEMPT
+        ]
+        assert missing == []
+
+
 class TestRelationInverses:
     """§5.2: only a type with a named inverse can be stored at both ends."""
 
@@ -605,6 +704,28 @@ class TestRelationInverses:
     def test_questions_pairs_with_questioned_by(self):
         assert inverse_relation(RelationType.QUESTIONS) is RelationType.QUESTIONED_BY
         assert inverse_relation(RelationType.QUESTIONED_BY) is RelationType.QUESTIONS
+
+    def test_supersedes_pairs_with_superseded_by(self):
+        assert inverse_relation(RelationType.SUPERSEDES) is RelationType.SUPERSEDED_BY
+        assert inverse_relation(RelationType.SUPERSEDED_BY) is RelationType.SUPERSEDES
+
+    @pytest.mark.parametrize(
+        "value, member",
+        [
+            ("supersedes", RelationType.SUPERSEDES),
+            ("superseded-by", RelationType.SUPERSEDED_BY),
+        ],
+    )
+    def test_a_hand_written_supersede_edge_reads_and_rewrites(
+        self, tmp_path, value, member
+    ):
+        """0.7.4 accepts both types (seeds-txeg); 0.7.3 refused the store."""
+        text = CANONICAL.replace("rel_type: relates-to", f"rel_type: {value}")
+        path = write_raw(tmp_path, "seeds-sdhc.4.md", text)
+        back = read_seed_file(path)
+        assert back.relationships[0].rel_type is member
+        write_seed_file(path, back)
+        assert path.read_text(encoding="utf-8") == text
 
     def test_every_type_has_an_inverse(self):
         """A directional type with no inverse cannot be stored in this format."""
