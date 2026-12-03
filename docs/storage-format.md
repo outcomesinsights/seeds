@@ -464,6 +464,17 @@ naming the newer seed. The 0.7.4 reader accepts both types. Their only writer is
 the 0.8.0 verb `seeds supersede <old> --by <new>`, because it also changes the
 older seed's status, so `seeds link --type` does not offer either type.
 
+`seeds supersede` writes the edge at both ends through the same writer as
+`seeds link`. An open older seed is resolved with the resolution
+`Superseded by <new>: <new title>`, after the resolve gate passes. A resolved or
+abandoned older seed keeps its status and its resolution, because 6 of 25 real
+superseded seeds held an original ruling there. It gets a dated body line
+`SUPERSEDED YYYY-MM-DD by <new>: <new title>` instead. Every check runs before
+the first write. A second run on the same pair completes any step that a crash
+left out: an edge end, the resolution of a still-open older seed (gate
+included), or the `SUPERSEDED` line. When every step is done, it changes nothing
+and exits 0.
+
 **`answers` is dropped** (@aguynamedryan, ruled 2026-08-31). An earlier draft of
 this document listed `answers`/`answered-by` as a fourth and fifth string. The
 type is vestigial: `seeds answer` (cli.py:1269) stores an answer as the

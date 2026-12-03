@@ -229,6 +229,7 @@ seeds questions                          # List open questions
 
 ```bash
 seeds link <id1> <id2>                   # Create bidirectional relationship
+seeds supersede <old> --by <new>         # <new> replaces <old>: link both, close <old>
 ```
 
 ### Close the loop back from beads

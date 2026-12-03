@@ -4311,6 +4311,218 @@ class TestDefer:
         assert result.exit_code == 0, result.output
 
 
+class TestSupersede:
+    """seeds supersede <old> --by <new> (seeds-ndem)."""
+
+    def _path(self, root, seed_id):
+        return root / SEEDS_DIR / "seeds" / f"{seed_id}.md"
+
+    def _close(self, seed_id, status, resolution, body):
+        store = _store()
+        record = store.get(seed_id)
+        record.status = status
+        record.resolution = resolution
+        record.body = body
+        record.resolved_at = record.updated_at
+        store.save(record)
+
+    def _assert_edges(self, old_id, new_id):
+        store = _store()
+        assert [(e.target_id, e.rel_type) for e in store.get(new_id).relationships] == [
+            (old_id, RelationType.SUPERSEDES)
+        ]
+        assert [(e.target_id, e.rel_type) for e in store.get(old_id).relationships] == [
+            (new_id, RelationType.SUPERSEDED_BY)
+        ]
+
+    def _check_is_green(self, cli_runner):
+        result = cli_runner.invoke(main, ["check"])
+        assert result.exit_code == 0, result.output
+
+    @pytest.mark.parametrize(
+        ("old_id", "new_id"),
+        [
+            ("seed-test1.1", "seed-test2"),  # captured
+            ("seed-test2", "seed-test3"),  # exploring, not yet migrated
+            ("seed-test3", "seed-test2"),  # deferred
+        ],
+    )
+    def test_supersede_resolves_an_open_seed(
+        self, cli_runner, env_with_seeds, old_id, new_id
+    ):
+        new_title = _store().get(new_id).title
+
+        result = cli_runner.invoke(main, ["supersede", old_id, "--by", new_id])
+
+        assert result.exit_code == 0, result.output
+        old = _store().get(old_id)
+        assert old.status == SeedStatus.RESOLVED
+        assert old.resolved_at is not None
+        assert old.resolution == f"Superseded by {new_id}: {new_title}"
+        assert "SUPERSEDED" not in old.body
+        assert _store().get(new_id).status != SeedStatus.RESOLVED
+        self._assert_edges(old_id, new_id)
+        self._check_is_green(cli_runner)
+
+    @pytest.mark.parametrize("status", [SeedStatus.RESOLVED, SeedStatus.ABANDONED])
+    def test_supersede_keeps_the_ruling_of_a_closed_seed(
+        self, cli_runner, env_with_seeds, status
+    ):
+        self._close("seed-test2", status, "The original ruling", "Deliberation.")
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test3"]
+        )
+
+        assert result.exit_code == 0, result.output
+        old = _store().get("seed-test2")
+        assert old.status == status
+        assert old.resolution == "The original ruling"
+        today = now_utc().strftime("%Y-%m-%d")
+        assert old.body.rstrip("\n") == (
+            f"Deliberation.\n\nSUPERSEDED {today} by seed-test3: Test Seed 3"
+        )
+        self._assert_edges("seed-test2", "seed-test3")
+        self._check_is_green(cli_runner)
+
+    def test_closed_seed_skips_the_gate(self, cli_runner, env_with_seeds):
+        """seed-test1 has an open child, but a resolved seed is not resolved again."""
+        self._close("seed-test1", SeedStatus.RESOLVED, "Ruled", "")
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test1", "--by", "seed-test2"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert _store().get("seed-test1").resolution == "Ruled"
+
+    def test_gate_refusal_writes_neither_file(self, cli_runner, env_with_seeds):
+        """seed-test1 has an open child, seed-test1.1."""
+        old_path = self._path(env_with_seeds, "seed-test1")
+        new_path = self._path(env_with_seeds, "seed-test2")
+        old_before, new_before = old_path.read_bytes(), new_path.read_bytes()
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test1", "--by", "seed-test2"]
+        )
+
+        assert result.exit_code == 1
+        assert "seed-test1.1" in result.stderr
+        assert "--allow-open" in result.stderr
+        assert old_path.read_bytes() == old_before
+        assert new_path.read_bytes() == new_before
+
+    def test_allow_open_overrides_the_gate(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test1", "--by", "seed-test2", "--allow-open"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert _store().get("seed-test1").status == SeedStatus.RESOLVED
+        self._assert_edges("seed-test1", "seed-test2")
+        self._check_is_green(cli_runner)
+
+    def test_same_pair_again_is_a_no_op(self, cli_runner, env_with_seeds):
+        args = ["supersede", "seed-test2", "--by", "seed-test3"]
+        assert cli_runner.invoke(main, args).exit_code == 0
+        old_path = self._path(env_with_seeds, "seed-test2")
+        new_path = self._path(env_with_seeds, "seed-test3")
+        old_before, new_before = old_path.read_bytes(), new_path.read_bytes()
+
+        result = cli_runner.invoke(main, args)
+
+        assert result.exit_code == 0, result.output
+        assert "Already superseded: seed-test2 by seed-test3" in result.output
+        assert old_path.read_bytes() == old_before
+        assert new_path.read_bytes() == new_before
+
+    def test_rerun_resolves_an_old_seed_left_open_by_a_crash(
+        self, cli_runner, env_with_seeds
+    ):
+        """The crash state: edge at both ends, <old> still open."""
+        _store().link("seed-test3", "seed-test2", RelationType.SUPERSEDES)
+        assert _store().get("seed-test2").status == SeedStatus.EXPLORING
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test3"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "Already superseded" not in result.output
+        old = _store().get("seed-test2")
+        assert old.status == SeedStatus.RESOLVED
+        assert old.resolution == "Superseded by seed-test3: Test Seed 3"
+        self._assert_edges("seed-test2", "seed-test3")
+        self._check_is_green(cli_runner)
+
+    def test_rerun_after_a_crash_still_runs_the_gate(self, cli_runner, env_with_seeds):
+        """seed-test1 has an open child; the edge exists but the gate still refuses."""
+        _store().link("seed-test2", "seed-test1", RelationType.SUPERSEDES)
+        path = self._path(env_with_seeds, "seed-test1")
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test1", "--by", "seed-test2"]
+        )
+
+        assert result.exit_code == 1
+        assert path.read_bytes() == before
+
+    def test_rerun_appends_the_line_a_crash_left_out(self, cli_runner, env_with_seeds):
+        """Edge at both ends, <old> closed with its own ruling, no SUPERSEDED line."""
+        self._close("seed-test2", SeedStatus.RESOLVED, "The original ruling", "Body.")
+        _store().link("seed-test3", "seed-test2", RelationType.SUPERSEDES)
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test3"]
+        )
+
+        assert result.exit_code == 0, result.output
+        old = _store().get("seed-test2")
+        assert old.resolution == "The original ruling"
+        today = now_utc().strftime("%Y-%m-%d")
+        assert old.body.rstrip("\n") == (
+            f"Body.\n\nSUPERSEDED {today} by seed-test3: Test Seed 3"
+        )
+
+        again = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test3"]
+        )
+        assert "Already superseded" in again.output
+        assert _store().get("seed-test2").body == old.body
+
+    def test_a_seed_cannot_supersede_itself(self, cli_runner, env_with_seeds):
+        path = self._path(env_with_seeds, "seed-test2")
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(
+            main, ["supersede", "seed-test2", "--by", "seed-test2"]
+        )
+
+        assert result.exit_code == 1
+        assert "cannot supersede itself" in result.stderr
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        ("old_id", "new_id"), [("seed-nope", "seed-test2"), ("seed-test2", "seed-nope")]
+    )
+    def test_unknown_seed_writes_nothing(
+        self, cli_runner, env_with_seeds, old_id, new_id
+    ):
+        path = self._path(env_with_seeds, "seed-test2")
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(main, ["supersede", old_id, "--by", new_id])
+
+        assert result.exit_code == 1
+        assert "Error: Seed 'seed-nope' not found." in result.stderr
+        assert path.read_bytes() == before
+
+    def test_by_is_required(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(main, ["supersede", "seed-test2"])
+        assert result.exit_code == 2
+
+
 class TestUpdateContentAndTags:
     """Tests for update --content and --tags flags."""
 

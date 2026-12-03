@@ -2383,6 +2383,101 @@ def link(ctx: Context, seed_id: str, related_id: str, rel_type: str) -> None:
 
 
 @main.command()
+@click.argument("old_id")
+@click.option("--by", "new_id", required=True, help="ID of the seed that replaces it")
+@click.option(ALLOW_OPEN_FLAG, "allow_open", is_flag=True, help=_ALLOW_OPEN_HELP)
+@pass_context
+def supersede(ctx: Context, old_id: str, new_id: str, allow_open: bool) -> None:
+    """Record that seed NEW (--by) replaces seed OLD_ID.
+
+    Writes a supersedes edge on NEW naming OLD_ID, and the superseded-by edge
+    on OLD_ID, at both ends like seeds link.
+
+    An open OLD_ID (captured, exploring or deferred) is resolved with the
+    resolution "Superseded by <new>: <new title>". The resolve gate applies
+    first: open children, question seeds or body question lists refuse it,
+    unless --allow-open is given.
+
+    A resolved or abandoned OLD_ID keeps its status and its resolution. A
+    dated line "SUPERSEDED YYYY-MM-DD by <new>: <new title>" is appended to
+    its body instead, so the original ruling is not overwritten.
+
+    Every check runs before any write. A refused supersede changes neither
+    file. A re-run completes whatever step is missing: an edge end, the
+    resolution of an open OLD_ID, or the SUPERSEDED line. When every step is
+    already done, it changes nothing and exits 0.
+    """
+    store = ctx.get_store()
+    old = get_seed_or_exit(store, old_id)
+    new = get_seed_or_exit(store, new_id)
+    if old.id == new.id:
+        click.echo(
+            f"Error: a seed cannot supersede itself ({old.id}). Nothing was changed.",
+            err=True,
+        )
+        sys.exit(1)
+    edge_done = _has_relation(new, old.id, RelationType.SUPERSEDES) and _has_relation(
+        old, new.id, RelationType.SUPERSEDED_BY
+    )
+    old_done = is_terminal(old) and _records_supersession(old, new.id)
+    if edge_done and old_done:
+        click.echo(f"Already superseded: {old.id} by {new.id}. Nothing was changed.")
+        return
+    if not is_terminal(old) and not allow_open:
+        gate_or_exit(store, old, "resolved")
+
+    if not edge_done:
+        try:
+            store.link(new.id, old.id, RelationType.SUPERSEDES)
+        except StoreError as exc:
+            click.echo(f"Error: {exc}", err=True)
+            sys.exit(1)
+        # Re-read: the record now carries the superseded-by edge link wrote.
+        old = get_seed_or_exit(store, old.id)
+    if old_done:
+        click.echo(f"Superseded: {old.id} by {new.id} (the missing edge was written)")
+        return
+
+    if is_terminal(old):
+        date_str = now_utc().strftime("%Y-%m-%d")
+        note = f"SUPERSEDED {date_str} by {new.id}: {new.title}"
+        _append_to_body(old, note)
+        store.save(old)
+        click.echo(f"{STATUS_ICONS[old.status]} {old.id}: Superseded by {new.id}")
+        click.echo(f"  Status unchanged ({old.status.value}). Note: {note}")
+        return
+
+    old.status = SeedStatus.RESOLVED
+    old.resolved_at = now_utc()
+    old.resolution = f"Superseded by {new.id}: {new.title}"
+    store.save(old)
+    click.echo(f"● {old.id}: Resolved")
+    click.echo(f"  Resolution: {old.resolution}")
+
+
+def _has_relation(record: SeedRecord, target_id: str, rel_type: RelationType) -> bool:
+    """Whether ``record`` stores an edge of ``rel_type`` naming ``target_id``."""
+    return any(
+        edge.target_id == target_id and edge.rel_type is rel_type
+        for edge in record.relationships
+    )
+
+
+def _records_supersession(old: SeedRecord, new_id: str) -> bool:
+    """Whether a closed ``old`` already shows that ``new_id`` superseded it.
+
+    Either seeds supersede resolved it (the resolution names ``new_id``), or
+    it was closed before and carries a SUPERSEDED body line naming ``new_id``.
+    """
+    if old.resolution.startswith(f"Superseded by {new_id}: "):
+        return True
+    line = re.compile(
+        rf"^SUPERSEDED \d{{4}}-\d{{2}}-\d{{2}} by {re.escape(new_id)}: ", re.M
+    )
+    return line.search(old.body) is not None
+
+
+@main.command()
 @click.argument("seed_id")
 @pass_context
 def tree(ctx: Context, seed_id: str) -> None:
