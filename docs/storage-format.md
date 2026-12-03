@@ -271,7 +271,8 @@ prints it twice.
 
 A **closed** set. Exactly one of:
 
-`captured` · `exploring` · `deferred` · `resolved` · `abandoned`
+`captured` · `exploring` (legacy, read only: see below) · `deferred` ·
+`resolved` · `abandoned`
 
 `resolved` and `abandoned` are the terminal states.
 
@@ -412,8 +413,9 @@ freezing:
    storage change exists to remove.
 
 Sequence order is preserved as written and is not otherwise meaningful. A writer
-emits `tags` in the order it holds them; it does not sort, and it does not
-de-duplicate silently — a duplicate tag is a `check` finding.
+emits `tags` in the order it holds them. It does not sort, and it does not
+de-duplicate. `seeds check` has no rule for a duplicate tag, so a duplicate
+stays in the file as written.
 
 ## 5. Relationships
 
@@ -467,8 +469,8 @@ checking cannot tell which of the two files is the wrong one.
 
 Those five strings are the closed set of legal `rel_type` values.
 `questioned-by` is a storage-side name introduced by this document to satisfy the
-both-ends rule; today's `RelationType` in `models.py` has no such member, so
-phase 2 adds it when it builds the writer. Adding a further type in future means
+both-ends rule. `RelationType.QUESTIONED_BY` in `models.py` holds it, and the
+writer stores it at the far end of every `questions` edge. Adding a further type in future means
 adding its inverse in the same change — a directional type with no inverse cannot
 be stored in this format at all.
 
@@ -499,7 +501,7 @@ created an edge. Nothing else does either; the only route to one is a hand-run
 `seeds link --type answers`, and the corpus holds **zero** of them against 534
 `relates-to` and 57 `questions`. An edge-based answering model was designed, then
 superseded by the content-field approach before anyone used it, and the enum
-member was left behind. Phase 2 removes `RelationType.ANSWERS` and the `answers`
+member was left behind. Phase 2 removed `RelationType.ANSWERS` and the `answers`
 choice on `seeds link --type`. This does not touch `seeds answer`, which never
 depended on it.
 

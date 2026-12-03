@@ -60,6 +60,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from seeds.beads import all_bead_ids
+from seeds.gate import resolution_blockers
 from seeds.models import (
     RelationType,
     SeedStatus,
@@ -88,7 +89,8 @@ __all__ = [
 #: anything.
 NEGLECT_DAYS = 90
 
-#: An exploring or captured seed untouched for this long is long-unresolved.
+#: A captured seed untouched for this long is long-unresolved. An unmigrated
+#: ``exploring`` seed counts as captured.
 UNRESOLVED_DAYS = 180
 
 #: How far back a resolved seed's premise must be to be worth re-checking. This
@@ -201,67 +203,81 @@ def _neglect(
                     f"{record.title}"
                 ),
                 action=(
-                    f"pick it back up (`seeds explore {record.id}`) or let it go "
-                    f"(`seeds abandon {record.id}`) — 'later' has stopped meaning "
-                    f"anything"
+                    f"if its revisit condition holds, pick it back up "
+                    f"(`seeds reopen {record.id}`). Otherwise let it go "
+                    f'(`seeds abandon {record.id} -r "<why>"`)'
                 ),
             )
         )
     return out
 
 
-def _unblocked(records: Sequence[SeedRecord]) -> list[Finding]:
-    """Everything that was holding this seed is closed, and it is still open.
+class _RecordIndex:
+    """The two lookups :func:`seeds.gate.resolution_blockers` needs, over a list.
 
-    ``seeds`` has no ``blocked`` status — being blocked is derived from
-    unresolved children and unresolved questions (:meth:`seeds.store.Store.
-    is_blocked`). So "blocked while every blocker is closed" is: a seed that had
-    blockers, all of which have since reached a terminal status, that nobody
-    came back to. The moment it became workable is recorded — it is when the
-    last blocker closed.
+    winnow reads a list of records, not a store. This index lets it ask the
+    gate's own question, so winnow and the resolve gate agree on what blocks.
     """
-    by_id = {record.id: record for record in records}
-    holders: dict[str, list[SeedRecord]] = {}
-    for record in records:
-        if record.parent and record.parent in by_id:
-            holders.setdefault(record.parent, []).append(record)
-        for edge in record.relationships:
-            if edge.rel_type is RelationType.QUESTIONS and edge.target_id in by_id:
-                holders.setdefault(edge.target_id, []).append(record)
 
+    def __init__(self, records: Sequence[SeedRecord]) -> None:
+        self._by_id = {record.id: record for record in records}
+        self._children: dict[str, list[SeedRecord]] = {}
+        for record in records:
+            if record.parent:
+                self._children.setdefault(record.parent, []).append(record)
+        for children in self._children.values():
+            children.sort(key=lambda r: r.id)
+
+    def get(self, seed_id: str) -> SeedRecord | None:
+        return self._by_id.get(seed_id)
+
+    def get_children(self, parent_id: str) -> list[SeedRecord]:
+        return list(self._children.get(parent_id, []))
+
+
+def _unblocked(records: Sequence[SeedRecord]) -> list[Finding]:
+    """A seed had children or question seeds, none still holds it, and it is open.
+
+    ``seeds`` has no ``blocked`` status. Being blocked is derived by the resolve
+    gate (:func:`seeds.gate.resolution_blockers`): an open child, an open
+    question seed, or an open-questions list in the body with no RULED line
+    after it. A deferred child or question seed does not block. So this finding
+    is: an open seed with at least one child or question seed, where the gate
+    finds no blocker, that nobody came back to. The moment it became workable
+    is recorded: it is when the last of those items closed or was deferred.
+    """
+    index = _RecordIndex(records)
     out: list[Finding] = []
-    for seed_id, blockers in sorted(holders.items()):
-        record = by_id[seed_id]
+    for record in records:
         if record.status in (SeedStatus.RESOLVED, SeedStatus.ABANDONED):
             continue
-        if any(
-            blocker.status
-            not in (
-                SeedStatus.RESOLVED,
-                SeedStatus.ABANDONED,
-            )
-            for blocker in blockers
-        ):
+        holders = index.get_children(record.id)
+        for edge in record.relationships:
+            if edge.rel_type is RelationType.QUESTIONED_BY:
+                question = index.get(edge.target_id)
+                if question is not None:
+                    holders.append(question)
+        if not holders or resolution_blockers(index, record):
             continue
-        closed = [b.resolved_at or b.updated_at for b in blockers]
-        freed = max(closed)
+        freed = max(b.resolved_at or b.updated_at for b in holders)
         out.append(
             Finding(
                 tier=FACT,
                 flavor="unblocked",
                 code="unblocked-and-open",
-                seed_ids=(seed_id,),
+                seed_ids=(record.id,),
                 message=(
-                    f"all {len(blockers)} blocker(s) closed by "
+                    f"all {len(holders)} blocker(s) closed or deferred by "
                     f"{freed.date().isoformat()}, still {record.status.value}: "
                     f"{record.title}"
                 ),
                 action=(
-                    f"nothing is holding it — resolve it "
-                    f"(`seeds resolve {seed_id}`) or say what is still open"
+                    f"nothing is holding it. If a ruling exists, resolve it "
+                    f'(`seeds resolve {record.id} -r "<the ruling>"`). '
+                    f"Otherwise say what is still open"
                 ),
                 evidence=tuple(
-                    f"{b.id} ({b.status.value}): {b.title}" for b in blockers
+                    f"{b.id} ({b.status.value}): {b.title}" for b in holders
                 ),
             )
         )
@@ -275,11 +291,12 @@ def _unresolved(
     cutoff: datetime,
     now: datetime,
 ) -> list[Finding]:
-    """Exploring or captured well past the threshold, with its graph position.
+    """Captured well past the threshold, with its graph position.
 
-    The graph position is reported because it is what decides the response: an
-    isolated captured seed is a note somebody can drop, while an exploring seed
-    with six edges is a live thread that stalled.
+    An unmigrated ``exploring`` seed counts as captured. The graph position is
+    reported because it decides the response. An isolated captured seed is a
+    note somebody can drop. A captured seed with six edges is a live thread
+    that stalled.
     """
     degree: dict[str, int] = {}
     for edge in edge_list:

@@ -284,6 +284,9 @@ def test_a_quiet_deferral_is_flagged_and_a_recent_one_is_not():
     assert ids_for(report.facts, "neglected-deferral") == [("seeds-old",)]
     assert report.facts[0].tier == "fact"
     assert "200 days" in report.facts[0].message
+    # 0.8.0 retired `seeds explore`, and abandon records a reason.
+    assert "`seeds reopen seeds-old`" in report.facts[0].action
+    assert "seeds explore" not in report.facts[0].action
 
 
 def test_since_moves_the_neglect_cutoff():
@@ -337,6 +340,40 @@ def test_a_seed_with_one_blocker_still_open_is_not_flagged():
         "seeds-p.2", "Live child", parent="seeds-p", status=SeedStatus.EXPLORING
     )
     report = winnow([parent, done, live], flavors=["unblocked"], now=NOW)
+    assert report.facts == []
+
+
+def test_a_deferred_child_does_not_block_so_the_parent_is_flagged():
+    """winnow agrees with the resolve gate: a deferred item does not block."""
+    parent = seed("seeds-p", "The parent", updated=10)
+    child = seed(
+        "seeds-p.1",
+        "Parked child",
+        parent="seeds-p",
+        status=SeedStatus.DEFERRED,
+        updated=25,
+    )
+    report = winnow([parent, child], flavors=["unblocked"], now=NOW)
+    assert ids_for(report.facts, "unblocked-and-open") == [("seeds-p",)]
+    assert ago(25).date().isoformat() in report.facts[0].message
+
+
+def test_an_unruled_body_list_still_blocks_so_the_parent_is_not_flagged():
+    """The gate also reads an open-questions list in the body."""
+    parent = seed(
+        "seeds-p",
+        "The parent",
+        body="## Open questions\n\n- Which option?\n",
+        updated=10,
+    )
+    child = seed(
+        "seeds-p.1",
+        "Done child",
+        parent="seeds-p",
+        status=SeedStatus.RESOLVED,
+        resolved=30,
+    )
+    report = winnow([parent, child], flavors=["unblocked"], now=NOW)
     assert report.facts == []
 
 

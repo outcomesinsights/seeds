@@ -1159,7 +1159,7 @@ class TestResolveGate:
         assert "seed-test1 cannot be resolved" in result.output
         assert "seed-test1.1 (child, captured): Child Seed" in result.output
         assert "--allow-open" in result.output
-        assert "seeds defer <id>" in result.output
+        assert 'seeds defer <id> -r "revisit when' in result.output
         assert "seeds abandon <id>" in result.output
         after = (env_with_seeds / ".seeds/seeds/seed-test1.md").read_bytes()
         assert after == before
@@ -3748,13 +3748,81 @@ class TestPrimeCommand:
         assert 'out=$(seeds <command> ... 2>&1) || echo "$out"' in out
 
     def test_short_form_count_line_is_computed(self, cli_runner, env_with_seeds):
-        """Fixture: four seeds, none a question, seed-test2 exploring."""
+        """Fixture: four seeds, none a question, seed-test2 still `exploring`.
+
+        An unmigrated `exploring` seed adds a sentence that names seeds migrate.
+        """
         out = cli_runner.invoke(main, ["prime"]).output
 
         assert (
-            "**Store:** 4 seeds · 0 open questions · 1 exploring. "
-            "`seeds ready` shows what needs attention."
+            "**Store:** 4 seeds · 0 open questions. "
+            "`seeds ready` shows what needs attention. "
+            "1 seed(s) still have the retired status `exploring`: "
+            "run `seeds migrate` once."
         ) in out
+
+    def test_short_form_count_line_has_no_migrate_notice_when_migrated(
+        self, cli_runner, initialized_env
+    ):
+        cli_runner.invoke(main, ["jot", "One idea"])
+        out = cli_runner.invoke(main, ["prime"]).output
+
+        assert "**Store:** 1 seeds · 0 open questions." in out
+        assert "seeds migrate" not in out
+
+    def test_short_form_gives_one_line_per_status(self, cli_runner, initialized_env):
+        """Bead seeds-a30f (seed seeds-txeg): each status, with its use and misuse."""
+        out = cli_runner.invoke(main, ["prime"]).output
+        _, _, section = out.partition("## Statuses")
+        section = section.split("\n## ")[0]
+
+        for name in ("`captured`", "`resolved`", "`deferred`", "`abandoned`"):
+            lines = [
+                line for line in section.splitlines() if line.startswith(f"- {name}")
+            ]
+            assert len(lines) == 1, (name, section)
+        assert "SAME turn" in section
+        assert '`seeds defer <id> -r "revisit when' in section
+        assert "--asks-for-work" in section
+        assert "seeds supersede <old> --by <new>" in section
+        assert "seeds reopen <id>" in section
+        assert "RULED YYYY-MM-DD" in section
+
+    @pytest.mark.parametrize("argv", [["prime"], ["prime", "--full"]])
+    def test_prime_teaches_no_retired_verb(self, argv, cli_runner, initialized_env):
+        """0.8.0 retired seeds explore, and seeds defer refuses without -r."""
+        out = cli_runner.invoke(main, argv).output
+
+        assert "seeds explore" not in out
+        assert "`seeds defer <id>`" not in out
+        assert "unresolved children" not in out
+
+    def test_full_form_says_when_to_use_each_status_and_when_not(
+        self, cli_runner, initialized_env
+    ):
+        out = cli_runner.invoke(main, ["prime", "--full"]).output
+        _, _, section = out.partition("### Statuses and Markers")
+        section = section.split("\n### ")[0]
+
+        for heading in (
+            "**`captured`:",
+            "**`resolved`:",
+            "**`--asks-for-work`",
+            "**`deferred`:",
+            "**`abandoned`:",
+            "**`trellis` marker:",
+            "**`seeds reopen <id>`:",
+        ):
+            assert heading in section, heading
+            block = section.split(heading, 1)[1].split("\n**", 1)[0]
+            assert "Not " in block or "Never" in block, heading
+        assert "## Open questions" in section
+        assert "RULED 2026-12-02" in section
+
+    def test_full_form_names_seeds_migrate(self, cli_runner, initialized_env):
+        out = cli_runner.invoke(main, ["prime", "--full"]).output
+
+        assert "run `seeds migrate` once in each store" in out
 
     def test_short_form_no_digest_drops_the_count_line(
         self, cli_runner, env_with_seeds
@@ -3978,12 +4046,16 @@ class TestPrimeCommand:
         assert result.exit_code == 0
         assert "Recently Updated (top 1)" in result.output
 
-    def test_prime_digest_shows_active_exploration(self, cli_runner, env_with_seeds):
-        """Exploring seeds should appear in their own section."""
+    def test_prime_digest_counts_exploring_as_captured_and_names_migrate(
+        self, cli_runner, env_with_seeds
+    ):
+        """`exploring` is retired in 0.8.0: no section of its own, a notice."""
         result = cli_runner.invoke(main, ["prime", "--full"])
         assert result.exit_code == 0
         # Fixture sets seed-test2 to EXPLORING
-        assert "Active Exploration" in result.output
+        assert "Active Exploration" not in result.output
+        assert " exploring," not in result.output
+        assert "1 seed(s) still have the retired status `exploring`" in result.output
 
 
 class TestShowOutputFile:

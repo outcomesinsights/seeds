@@ -208,5 +208,6 @@ class TestRefusalText:
         assert "body line 3: ## Open questions" in text
         flag = text.index("--allow-open")
         assert flag < text.index("RULED YYYY-MM-DD")
-        assert flag < text.index("seeds defer <id>")
+        # defer refuses without -r since 0.8.0, so the advice must carry it.
+        assert flag < text.index('seeds defer <id> -r "revisit when')
         assert flag < text.index("seeds abandon <id>")

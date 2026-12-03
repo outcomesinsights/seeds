@@ -1416,16 +1416,16 @@ def history_cmd(ctx: Context, seed_id: str) -> None:
 @main.command()
 @pass_context
 def ready(ctx: Context) -> None:
-    """Show captured seeds ready to explore."""
+    """Show captured seeds: the discussions that are still open."""
     store = ctx.get_store()
 
     records = store.list_seeds(status=SeedStatus.CAPTURED)
 
     if not records:
-        click.echo("No captured seeds ready to explore.")
+        click.echo("No captured seeds: no discussion is open.")
         return
 
-    click.echo("Ready to explore:")
+    click.echo("Open discussions (captured):")
     for record in records:
         click.echo(format_seed_line(record, store))
 
@@ -1643,6 +1643,11 @@ def reopen_note(record: SeedRecord, reason: str | None, date_str: str) -> str:
 def reopen(ctx: Context, seed_id: str, reason: str | None) -> None:
     """Return a deferred, resolved or abandoned seed to captured.
 
+    Use it when a new fact undoes a ruling or a deferral, for example: the
+    deferral said "revisit when bd 1.2 ships", and bd 1.2 shipped. Do not use
+    it to add detail to a resolved seed. Append a dated note instead, with
+    seeds update <id> --append.
+
     Appends a dated REOPENED note to the body that records the previous status
     and resolution, then clears the resolution and its timestamp. The note and
     the status change are one write. A seed that is already open exits 1.
@@ -1693,6 +1698,10 @@ DEFER_NEEDS_REASON = (
 def defer(ctx: Context, seed_id: str, reason: str | None) -> None:
     """Defer a seed to the backlog until the condition in --reason holds.
 
+    Deferred is a decision to wait. Use it with a condition, for example:
+    -r "revisit when bd 1.2 ships". Do not use it for a seed that nobody has
+    looked at yet: that seed stays captured.
+
     --reason is required and says when to revisit. It is appended to the body
     as "DEFERRED YYYY-MM-DD: <reason>" (UTC), not written to the resolution,
     because a deferred seed is still open. Deferring a deferred seed again
@@ -1740,9 +1749,15 @@ def resolve(
     asks_for_work: bool,
     allow_open: bool,
 ) -> None:
-    """Mark a seed as resolved.
+    """Mark a seed as resolved: the discussion is over, and a ruling exists.
 
-    Resolved means the discussion is over. A seed with an open child, an open
+    Resolve in the same turn the ruling arrives, with -r stating the ruling,
+    even if nothing is built yet. For example:
+    seeds resolve <id> -r "Use option B (user, 2026-12-02)". Do not use
+    resolved to mean "shipped": record shipping later as an appended SHIPPED
+    note.
+
+    A seed with an open child, an open
     question seed, or an open-questions list in its body that no dated RULED
     line follows is refused, and nothing is written. Defer or abandon the
     child, answer the question, or pass --allow-open. A deferred child does
@@ -1753,7 +1768,9 @@ def resolve(
     is recorded as written.
 
     --asks-for-work adds the asks-for-work marker: this decision asks for
-    work. A marker is never removed afterwards, not even by seeds reopen.
+    work, and beads will follow. Do not pass it for a ruling that only records
+    a position or a principle. A marker is never removed afterwards, not even
+    by seeds reopen.
     """
     store = ctx.get_store()
     record = get_seed_or_exit(store, seed_id)
@@ -1787,7 +1804,11 @@ def resolve(
 @click.option("--reason", "-r", help="Reason for abandoning")
 @pass_context
 def abandon(ctx: Context, seed_id: str, reason: str | None) -> None:
-    """Abandon a seed (decided not to pursue).
+    """Abandon a seed: dropped without a ruling, or no longer wanted.
+
+    Give -r with the reason, for example: -r "the vendor dropped the API". Do
+    not abandon a seed that a newer seed replaces: run
+    seeds supersede <old> --by <new>, which links both seeds.
 
     A --reason value that is exactly a seeds flag name is refused as a flag
     swallowed by --reason; other text starting with "--" is recorded as written.
@@ -1848,6 +1869,9 @@ def trellis(
     allow_open: bool,
 ) -> None:
     """Record a matured seed as a trellis in durable context.
+
+    Use it when a resolved ruling has become a standing principle that future
+    work must follow. This command is the only way to set the trellis marker.
 
     Writes the one-line PRINCIPLE (given with --as) into a managed section of
     the file named by --to, records two-way provenance (a bullet citing the
@@ -2396,7 +2420,10 @@ def supersede(ctx: Context, old_id: str, new_id: str, allow_open: bool) -> None:
     Writes a supersedes edge on NEW naming OLD_ID, and the superseded-by edge
     on OLD_ID, at both ends like seeds link.
 
-    An open OLD_ID (captured, exploring or deferred) is resolved with the
+    Use it when a newer seed replaces an older one. Do not abandon the old
+    seed for that reason.
+
+    An open OLD_ID (captured or deferred) is resolved with the
     resolution "Superseded by <new>: <new title>". The resolve gate applies
     first: open children, question seeds or body question lists refuse it,
     unless --allow-open is given.
@@ -3437,8 +3464,8 @@ def winnow_cmd(
     still sound? It reports two tiers, and keeps them apart on purpose.
 
     FACTS need no judgment and are simply true: a deferral nobody came back to,
-    a seed whose every blocker has closed while it stayed open, a seed exploring
-    for half a year.
+    a seed that nothing holds open any more while it stayed open, a captured
+    seed nobody touched for half a year.
 
     CANDIDATES are the verb narrowing and stopping. A contradiction candidate is
     an edge whose two endpoints assert opposite things about one subject —
@@ -3763,6 +3790,8 @@ def rename_prefix(
 @pass_context
 def migrate(ctx: Context) -> None:
     """Bring every seed in the store to the 0.8.0 vocabulary.
+
+    Run it once in each store after upgrading to 0.8.0.
 
     \b
     - A seed with the retired status `exploring` becomes `captured`.

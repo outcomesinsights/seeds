@@ -8,25 +8,34 @@ Seeds is a CLI tool for capturing thoughts, ideas, and questions with minimal fr
 
 ```
 $ seeds jot "What if we used event sourcing instead of CRUD?"
-Created seed-a1b2: What if we used event sourcing instead of CRUD?
+seed-nbe: What if we used event sourcing instead of CRUD?
 
-$ seeds ask "How would this affect our current migration strategy?" --seed seed-a1b2
-Created question q-c3d4 on seed-a1b2
+$ seeds update seed-nbe --append - <<'EOF'
+## Open questions
 
-$ seeds explore seed-a1b2
-seed-a1b2 → exploring
+- How does this affect the migration? (a) run both in parallel (b) wait
+EOF
+Updated seed-nbe
 
-$ seeds create -t "Try event sourcing for the audit log first" --parent seed-a1b2 --type exploration
-Created seed-a1b2.1: Try event sourcing for the audit log first
+$ seeds resolve seed-nbe -r "..."
+Error: seed-nbe cannot be resolved: 1 open item still holds it open.
+  ¶ body line 1: ## Open questions (no dated RULED line follows the list)
+...
 
-$ seeds resolve seed-a1b2.1
-seed-a1b2.1 → resolved
+$ echo 'RULED 2026-12-03 (Ryan): (a) run both in parallel.' | seeds update seed-nbe --append -
+Updated seed-nbe
 
-$ seeds answer q-c3d4 "Migration can proceed independently — event sourcing only affects new writes"
-Answered q-c3d4
+$ seeds resolve seed-nbe --asks-for-work -r "Use event sourcing for new writes; run the migration in parallel"
+● seed-nbe: Resolved
+  Resolution: Use event sourcing for new writes; run the migration in parallel
+  Marks: asks-for-work
 
-$ seeds resolve seed-a1b2
-seed-a1b2 → resolved
+$ seeds jot "Event-source the reporting tables too"
+seed-lrd: Event-source the reporting tables too
+
+$ seeds defer seed-lrd -r "revisit when the audit log has run for a quarter"
+◌ seed-lrd: Deferred to backlog
+  Revisit: revisit when the audit log has run for a quarter
 ```
 
 ## Installation
@@ -85,6 +94,11 @@ seeds init
 Safe to re-run: on a project that already has a `.seeds/` store, `init` leaves
 it untouched and says so.
 
+**Upgrading to 0.8.0:** run `seeds migrate` once in each store, and commit the
+result. It changes the retired status `exploring` to `captured`, and it moves a
+trellis tag to the `trellis` marker. `seeds check` names any seed that still
+needs it.
+
 **Check it worked:**
 
 ```bash
@@ -134,7 +148,7 @@ seeds show <id>                          # Show seed details with questions
 seeds show <id> --full                   # ...including superseded text
 seeds tree                               # Hierarchical view
 seeds ready                              # Seeds ready for attention
-seeds blocked                            # Seeds blocked by unresolved children
+seeds blocked                            # Seeds that open items hold open
 seeds search "<regex>"                   # regex search over the seed files
 seeds history <id>                       # How this seed changed, commit by commit
 ```
@@ -176,10 +190,11 @@ There is no stemmer, so search for the stem: `merg` finds both `merge` and
 ### Evolve
 
 ```bash
-seeds explore <id>                       # Start actively exploring
-seeds defer <id>                         # Set aside for later
-seeds resolve <id>                       # Mark as resolved
-seeds abandon <id>                       # Decided against
+seeds resolve <id> -r "the ruling"       # The discussion is over
+seeds resolve <id> --asks-for-work -r "the ruling"   # ...and the ruling asks for work
+seeds defer <id> -r "revisit when ..."   # Wait until a condition holds (-r is required)
+seeds abandon <id> -r "why"              # Drop it without a ruling
+seeds reopen <id> -r "the new fact"      # Return a closed or deferred seed to captured
 seeds update <id> --type <type>          # Change a seed's type
 seeds update <id> --content-file <path>  # Replace the body from a file
 cmd | seeds update <id> --content -      # Replace the body from stdin
@@ -193,6 +208,28 @@ on `create` as well as on `update`.
 All three are mutually exclusive, and on `update` all three respect the guard that refuses
 to replace any non-empty body, including one written at create time
 (`--replace` overrides it; `--append` adds to the body instead).
+
+### Statuses: when to use each, and when not
+
+A status says where the discussion is. It does not say whether anything was
+built, or who is working on it.
+
+| Status or marker  | Use it when                                                                                                       | Do not use it when                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `captured`        | The discussion is open. Every new idea, question or report starts here.                                           | You only mean "I am working on this now". Activity is not a status.                                                |
+| `resolved`        | A ruling exists. Resolve in the same turn the ruling arrives, with `-r` stating it, even if nothing is built yet. | An `## Open questions` list has no RULED line after it. Or you mean "shipped": shipping is a later `SHIPPED` note. |
+| `--asks-for-work` | The ruling asks for something to be built, and beads will follow.                                                 | The ruling only records a position or a principle.                                                                 |
+| `deferred`        | You decided to wait. Give `-r` with the condition: "revisit when bd 1.2 ships".                                   | Nobody has looked at the seed yet. That seed stays `captured`.                                                     |
+| `abandoned`       | The seed is dropped without a ruling, or the idea is no longer wanted.                                            | A newer seed replaces it. Run `seeds supersede <old> --by <new>`.                                                  |
+| `trellis` marker  | `seeds trellis` sets it when a resolved seed becomes a standing principle.                                        | Never set it by hand.                                                                                              |
+| `seeds reopen`    | A new fact undoes a ruling or a deferral.                                                                         | You want to add detail to a resolved seed. Append a dated note instead.                                            |
+
+**Open questions live in the body.** Write them under an `## Open questions`
+heading, one list item each, with their options. Rule them with an appended
+dated line, `RULED YYYY-MM-DD (who): ...`. `seeds resolve` refuses a seed while
+such a list has no RULED line after it (`--allow-open` overrides it, rarely).
+A `captured` child or question seed also holds a seed open. A deferred one
+does not.
 
 ### Types
 
@@ -217,13 +254,17 @@ seeds retype --from x --to y --dry-run   # Preview before applying
 seeds trellis <id> --to <file> --as "<principle>"   # Distill a resolved seed into a durable trellis
 ```
 
-### Ask Questions
+### Question Seeds
 
 ```bash
-seeds ask "Question?" --seed <id>        # Attach a question to a seed
-seeds answer <q-id> "The answer"         # Answer a question
-seeds questions                          # List open questions
+seeds ask "Question?" --seed <id>        # Attach a question seed to a seed
+seeds answer <q-id> "The answer"         # Answer a question seed
+seeds questions                          # List open question seeds
 ```
+
+These commands still work. For a new open question, prefer an
+`## Open questions` list in the seed's body (see
+[Statuses](#statuses-when-to-use-each-and-when-not)).
 
 ### Connect
 
@@ -276,8 +317,8 @@ seeds winnow --json                      # for a reviewing skill to consume
 ```
 
 It reports two tiers and never mixes them. **Facts** need no judgment: a
-deferral nobody came back to, a seed whose every blocker has closed while it
-stayed open, a seed exploring for half a year. **Candidates** are the command
+deferral nobody came back to, an open seed that nothing holds open any more,
+a captured seed nobody touched for half a year. **Candidates** are the command
 narrowing and then stopping — a pair of linked seeds that assert opposite
 things, a resolved seed resting on a version or a measurement somebody could go
 and re-check, a resolved seed with downstream beads worth asking about. Every
@@ -407,7 +448,7 @@ Under the hood this appends a provenance-stamped bullet under a managed `## Prin
 
 ## Status
 
-**Beta.** Seeds is under active development. The core workflow (capture, explore, resolve) is stable. The CLI interface may evolve.
+**Beta.** Seeds is under active development. The core workflow (capture, discuss, resolve) is stable. The CLI interface may evolve.
 
 ## Claude Code Skills
 

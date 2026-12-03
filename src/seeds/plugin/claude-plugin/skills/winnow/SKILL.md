@@ -25,7 +25,7 @@ seeds winnow --json
 
 `tier: "fact"` — `neglected-deferral`, `unblocked-and-open`, `long-unresolved`. These are graph-and-date facts. A deferral untouched for eight months either is or is not; there is nothing here to judge and adding judgment only makes them less trustworthy. Reproduce each finding's `message`, `evidence` and `action` as the verb wrote them.
 
-Permitted: grouping by flavor, and putting the flavor most likely to be actionable first (`unblocked-and-open` usually is — every blocker closed and the seed still open). Not permitted: dropping one, ranking them by your sense of importance, softening one with a hedge, or promoting your own reading of a seed into this section.
+Permitted: grouping by flavor, and putting the flavor most likely to be actionable first (`unblocked-and-open` usually is: nothing holds the seed open any more, and it is still open). Not permitted: dropping one, ranking them by your sense of importance, softening one with a hedge, or promoting your own reading of a seed into this section.
 
 ## 3. Judge the CANDIDATES — expect to discard most
 
@@ -62,10 +62,10 @@ If no fact fired and no candidate survived judgment, say exactly that — "333 s
 Present first; the verb writes nothing and neither does this skill until the user rules. Then apply, in a batch, echoing what you ran:
 
 - **Contradiction upheld** — the user says which one stands. Classify the losing seed's claim first (`seeds prime --full`, *Correcting vs. Superseding*). A losing position that was moved past gets an appended, dated note — `seeds update <id> --append "UPDATE YYYY-MM-DD: superseded by <winner>, because …"` (RULED and CORRECTION are labels too; never `-c/--content`, which *replaces* and would destroy the deliberation). A fact that was simply false is corrected in place with `seeds update <id> --edit OLD NEW` instead, and needs no note. Either way, `seeds link <id> --relates-to <winner>` if no edge records the relationship yet.
-- **Premise confirmed moved** — the conclusion rested on a position that has moved, so append a dated note: `seeds update <id> --append "UPDATE YYYY-MM-DD: …"` with what changed and what it means for the conclusion. If the premise was a fact that turned out false, correct it in place with `seeds update <id> --edit OLD NEW`. Reopen with `seeds explore <id>` only if the user wants the decision reconsidered.
-- **Unblocked-and-open** — `seeds resolve <id> -r "<outcome>"`, or record what the user says is still open.
-- **Neglected deferral** — `seeds explore <id>` to pick it back up, or `seeds abandon <id> -r "<reason>"` to let it go.
-- **Long-unresolved** — resolve it, abandon it, or park it with `seeds defer <id>`; `defer` takes no reason flag, so write the reason first with `seeds update <id> --append`.
+- **Premise confirmed moved** — the conclusion rested on a position that has moved, so append a dated note: `seeds update <id> --append "UPDATE YYYY-MM-DD: …"` with what changed and what it means for the conclusion. If the premise was a fact that turned out false, correct it in place with `seeds update <id> --edit OLD NEW`. Reopen with `seeds reopen <id> -r "<the new fact>"` only if the user wants the decision reconsidered.
+- **Unblocked-and-open** — if the user gives a ruling, `seeds resolve <id> -r "<the ruling>"`. Otherwise record what the user says is still open, under `## Open questions`.
+- **Neglected deferral** — `seeds reopen <id> -r "<why now>"` to pick it back up when its revisit condition holds, or `seeds abandon <id> -r "<reason>"` to let it go.
+- **Long-unresolved** — resolve it with the ruling, abandon it with a reason, or park it with `seeds defer <id> -r "revisit when <condition>"`. `-r` is required, and `defer` writes it into the body as a dated `DEFERRED` line.
 
 The rule behind both (`seeds prime --full`, *Correcting vs. Superseding*): a fact that was FALSE goes through `--edit`, in place; a position MOVED PAST is kept, and an appended dated note records the move. The `> [!SUPERSEDED]` marker is still valid but optional; do not add one unless the user asks.
 

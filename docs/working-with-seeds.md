@@ -11,9 +11,9 @@ _workflow_ of using seeds with an AI agent driving most of the keystrokes.
 ## What seeds is, in one paragraph
 
 Seeds is a place to put thoughts that aren't ready to be tasks. Each seed
-has an ID, a title, a body, a status (`captured`, `exploring`, `resolved`,
-`deferred`, `abandoned`), and optional tags, parents, children, and links
-to other seeds. Questions are first-class objects you attach to seeds.
+has an ID, a title, a body, a status (`captured`, `resolved`, `deferred`,
+`abandoned`), and optional tags, parents, children, and links to other
+seeds. Open questions are a list in the body, under `## Open questions`.
 The whole graph lives in a tiny SQLite database under `.seeds/` plus a
 git-trackable JSONL export. The CLI is a thin layer over the database; the
 expectation is that an AI agent calls it on your behalf during normal
@@ -173,12 +173,20 @@ Capture is liberal. You can prune later.
 
 When you're ready, you triage:
 
-- Promote to `exploring` if it's worth thinking through now
-- `defer` it if it's not now-work
-- `abandon` it if you've decided it isn't worth pursuing — _with a reason
-  in the body_. Abandoned seeds are valuable! They prevent you from
-  re-considering the same dead end next year.
-- `resolve` it if it turns out the answer is obvious
+- Leave it `captured` while the discussion is open. Working on it does not
+  change its status.
+- `resolve` it with `-r` stating the ruling, in the same turn the ruling
+  arrives. Do this even if nothing is built yet. Add `--asks-for-work` when
+  beads will follow.
+- `defer` it with `-r "revisit when ..."` if you decided to wait. Do not
+  defer a seed only because nobody has looked at it yet.
+- `abandon` it with `-r` if you decided it is not worth pursuing. Abandoned
+  seeds are valuable. They prevent you from re-considering the same dead end
+  next year. If a newer seed replaces it, run `seeds supersede <old> --by <new>`
+  instead.
+
+`seeds prime --full` gives an example of when to use each status, and when
+not to.
 
 ### The deliberation tree
 
@@ -193,8 +201,10 @@ seeds-a1b2: Should we use event sourcing for the audit log?
 └── seeds-a1b2.4: Decision: append-only table won (decision)
 ```
 
-The parent seed can't be `resolved` while children are open (that's the
-"blocked" state). When the dust settles, every child has a status, the
+The parent seed can't be `resolved` while a child is still `captured`
+(that's the "blocked" state). A deferred child does not block. An
+`## Open questions` list in the body also blocks until a dated
+`RULED YYYY-MM-DD (who): ...` line follows it. When the dust settles, every child has a status, the
 parent has a status, and the body fields tell the story.
 
 This is the shape that pays off years later. When somebody asks "why did we
@@ -221,12 +231,11 @@ Most days you're using a small subset:
 seeds jot "Quick thought"                       # capture
 seeds create -t "Title" --type concern          # capture with metadata
 seeds create -t "Sub" --parent seeds-a1b2       # child seed
-seeds ask "Question?" --seed seeds-a1b2         # attach a question
-seeds answer q-c3d4 "The answer"                # answer a question
-seeds explore seeds-a1b2                        # claim it
-seeds resolve seeds-a1b2                        # done
-seeds defer seeds-a1b2                          # not now
-seeds abandon seeds-a1b2                        # decided against
+seeds update seeds-a1b2 --append -              # add discussion, or a RULED line
+seeds resolve seeds-a1b2 -r "the ruling"        # the discussion is over
+seeds defer seeds-a1b2 -r "revisit when ..."    # a decision to wait
+seeds abandon seeds-a1b2 -r "why"               # dropped without a ruling
+seeds reopen seeds-a1b2 -r "the new fact"       # a new fact undoes the ruling
 seeds list                                      # what's open
 seeds show seeds-a1b2                           # one seed in detail
 seeds tree                                      # hierarchy view
@@ -245,7 +254,7 @@ You will rarely type any of these yourself. That is fine.
 
 The single most important integration is `seeds prime`. It prints a short
 primer — seed or bead, what to capture, the essential commands, and how many
-seeds, open questions and explorations the store holds — sized to be injected
+seeds and open questions the store holds — sized to be injected
 into every session. `seeds setup claude` sets that up for Claude Code: the
 seeds plugin runs `seeds prime` at session start and before compaction.
 `seeds prime --full` prints the full reference and the landscape: what's open,
@@ -275,14 +284,14 @@ issue tracker, which pollutes it. Be explicit:
 
 **Treat status changes as natural in conversation.** Don't be precious. If
 you say "okay, we're going with append-only," the agent should resolve the
-relevant seed and capture the chosen rationale in its body. If you say
+relevant seed in the same turn, with the ruling and its rationale. If you say
 "forget that, it's a bad idea," the agent should abandon it with a one-line
 reason. Status changes are cheap.
 
-**Use questions for things you don't know yet.** A seed body is for
-deliberation; a question is for a specific thing-you-need-an-answer-to.
-Questions block the parent seed from resolving until they're answered.
-This is good pressure.
+**Use questions for things you don't know yet.** Write each one as a list
+item under `## Open questions` in the seed's body, with its options. When you
+rule, the agent appends a dated `RULED YYYY-MM-DD (who): ...` line. Until
+that line exists, `seeds resolve` refuses the seed. This is good pressure.
 
 **Run `seeds prime` between sessions.** AI agents lose context between
 conversations. Priming gets the new agent up to speed in seconds. With the
@@ -418,10 +427,11 @@ equivalent:
 > - `seeds jot "..."` for fast capture
 > - `seeds create -t "..." --type <idea|question|decision|exploration|concern>`
 >   for structured capture
-> - `seeds ask "..." --seed <id>` for open questions tied to a seed
-> - `seeds explore | resolve | defer | abandon <id>` for status changes —
->   move state when the conversation makes the new state correct, even
->   without explicit user request
+> - an `## Open questions` list in the seed's body for open questions, ruled
+>   by an appended `RULED YYYY-MM-DD (who): ...` line
+> - `seeds resolve <id> -r "<ruling>"` in the same turn a ruling arrives,
+>   `seeds defer <id> -r "revisit when ..."` for a decision to wait, and
+>   `seeds abandon <id> -r "<why>"` for an idea that is dropped
 > - `seeds prime` at the start of a new session to ingest deliberation
 >   context
 >

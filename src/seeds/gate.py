@@ -25,13 +25,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from seeds.models import RelationType, SeedStatus
 
 if TYPE_CHECKING:
     from seeds.seedfile import SeedRecord
-    from seeds.store import Store
 
 OPEN_STATUSES = (SeedStatus.CAPTURED, SeedStatus.EXPLORING)
 """The statuses that hold a parent or an asked-about seed open."""
@@ -53,6 +52,18 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _OPEN_QUESTIONS_VARIANT = re.compile(
     r"not ruled|open question|still open|unresolved", re.IGNORECASE
 )
+
+
+class SeedLookup(Protocol):
+    """What :func:`resolution_blockers` reads: a seed by id, and its children.
+
+    :class:`seeds.store.Store` provides both. ``seeds winnow`` works on a list
+    of records, and passes an index over that list instead.
+    """
+
+    def get(self, seed_id: str) -> SeedRecord | None: ...
+
+    def get_children(self, parent_id: str) -> list[SeedRecord]: ...
 
 
 @dataclass(frozen=True)
@@ -184,7 +195,7 @@ def unseen_open_question_headings(body: str) -> list[tuple[int, str]]:
     return out
 
 
-def resolution_blockers(store: Store, record: SeedRecord) -> list[Blocker]:
+def resolution_blockers(store: SeedLookup, record: SeedRecord) -> list[Blocker]:
     """Everything that holds ``record`` open: children, question seeds, body lists.
 
     Reads ``record`` as given, so a caller that is about to change the body
@@ -219,10 +230,10 @@ def refusal_lines(
     ``action`` completes "cannot be ..." (``"resolved"``, for example).
     """
     count = len(blockers)
-    items = "item" if count == 1 else "items"
+    items, verb = ("item", "holds") if count == 1 else ("items", "hold")
     lines = [
         f"Error: {record.id} cannot be {action}: {count} open {items} "
-        f"still hold it open.",
+        f"still {verb} it open.",
     ]
     lines.extend(f"  {blocker.describe()}" for blocker in blockers)
     lines.append(
@@ -237,6 +248,9 @@ def refusal_lines(
     if QUESTION in kinds:
         lines.append('  - answer a question seed: seeds answer <question-id> "..."')
     if kinds & {CHILD, QUESTION}:
-        lines.append("  - seeds defer <id>  (a deferred item does not block)")
-        lines.append("  - seeds abandon <id>")
+        lines.append(
+            '  - seeds defer <id> -r "revisit when ..."  '
+            "(a deferred item does not block)"
+        )
+        lines.append('  - seeds abandon <id> -r "why it was dropped"')
     return lines

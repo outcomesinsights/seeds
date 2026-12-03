@@ -509,8 +509,8 @@ _PARSE_FIX = {
     "status-unknown": (
         "status is a closed set and stays closed — it drives list, ready, "
         "blocked and every lifecycle transition, so an arbitrary value breaks "
-        "them silently (§3, seeds-ebg1). Set one of captured, exploring, "
-        "deferred, resolved, abandoned"
+        "them silently (§3, seeds-ebg1). Set one of captured, deferred, "
+        "resolved, abandoned (exploring is still read, but retired in 0.8.0)"
     ),
     "title-empty": "give the seed a one-line, non-empty, plain-text title (§3)",
     "parent-mismatch": (
