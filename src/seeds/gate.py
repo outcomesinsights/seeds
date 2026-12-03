@@ -47,6 +47,12 @@ _HEADING = re.compile(r"^(#{1,6})\s")
 _LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+\.)\s")
 _RULED = re.compile(r"^[#>*\s]*RULED\b.{0,40}?\d{4}-\d{2}-\d{2}")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# Heading words that name an open-questions list in a form the gate does not
+# read (bead seeds-tgh2). ``seeds doctor`` reports such headings so a person
+# can rename them to the gate's form.
+_OPEN_QUESTIONS_VARIANT = re.compile(
+    r"not ruled|open question|still open|unresolved", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -144,6 +150,37 @@ def body_list_blockers(body: str) -> list[Blocker]:
         )
         if not ruled:
             out.append(Blocker(kind=BODY_LIST, line=number, heading=text.strip()))
+    return out
+
+
+def ruled_lines(body: str) -> list[int]:
+    """The 1-based body line numbers that hold a dated RULED line, outside fences.
+
+    The same RULED form that answers a body list (:func:`body_list_blockers`).
+    """
+    return [
+        number
+        for number, text in _unfenced_lines(body)
+        if text is not None and _RULED.match(text)
+    ]
+
+
+def unseen_open_question_headings(body: str) -> list[tuple[int, str]]:
+    """Open-question headings the gate cannot see, as (line, heading text).
+
+    A heading outside a fence whose text names open questions ("not ruled",
+    "open question", "still open", "unresolved", any case) but is not the
+    gate's ``Open questions`` form. The gate reads no list under such a
+    heading, so its questions do not hold the seed open.
+    """
+    out: list[tuple[int, str]] = []
+    for number, text in _unfenced_lines(body):
+        if text is None or not _HEADING.match(text):
+            continue
+        if _OPEN_QUESTIONS_HEADING.match(text):
+            continue
+        if _OPEN_QUESTIONS_VARIANT.search(text):
+            out.append((number, text.strip()))
     return out
 
 
