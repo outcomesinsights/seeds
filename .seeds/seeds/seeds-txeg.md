@@ -4,7 +4,7 @@ title: 'Seed state has more than one dimension: what agents reach for with tags,
 status: captured
 type: exploration
 created_at: 2026-12-02T19:10:38.974277+00:00
-updated_at: 2026-12-03T04:32:28.232031+00:00
+updated_at: 2026-12-03T04:35:24.326221+00:00
 tags:
   - status
   - lifecycle
@@ -224,3 +224,12 @@ Not yet authorized: filing beads for the six Fix items, and merging this branch.
 ## RULED 2026-12-02 (Ryan): build the whole proposal now
 
 The agent offered three ways to make the proposal smaller: delay the resolve gate until the headings conform, delay the `asks-for-work` marker until greenhouse needs it, or ship in two parts. Ryan, verbatim: "all this looks like stuff I'd like done now". The full proposal goes to beads, with the six Fix items from the second Khan review and the two rulings above applied.
+
+## RULED 2026-12-02 (Ryan): names, override, defer reason, versions
+
+Asked while the proposal was converted to beads. Ryan took each recommendation.
+
+- **Names.** `seeds reopen <id>` returns a seed to `captured`. `seeds supersede <old> --by <new>` records the replacement, like `bd supersede`. It is a verb because it also changes the old seed's status. `seeds resolve <id> --asks-for-work` sets the `asks-for-work` marker.
+- **Override flag.** `--allow-open`, on resolve, trellis, answer and supersede. It says what is overridden and matches `--allow-unknown-refs`. `--force` was rejected: glean already uses it with another meaning.
+- **Defer reason.** Required: `seeds defer <id> -r "revisit when ..."`. A bare `seeds defer` fails loudly and prints the right form.
+- **Versions.** The reader release is 0.7.4, a patch, because it only adds. The writer release is 0.8.0, a minor bump, because it breaks existing usage. The agent tags both locally. Ryan pushes the tags and moves the flake pin.
