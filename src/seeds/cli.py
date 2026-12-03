@@ -1566,23 +1566,91 @@ def gate_or_exit(store: Store, record: SeedRecord, action: str) -> None:
     sys.exit(1)
 
 
+EXPLORE_RETIRED = (
+    "seeds explore is retired in 0.8.0. The `exploring` status is gone. To "
+    "return a deferred, resolved or abandoned seed to captured, run: "
+    "seeds reopen {seed_id}"
+)
+
+
+@main.command(hidden=True)
+@click.argument("seed_id")
+def explore(seed_id: str) -> None:
+    """Retired in 0.8.0: exits 1 and names ``seeds reopen``.
+
+    The ``exploring`` status is gone (seeds-txeg). Agents still type this verb,
+    so it stays as a refusal that changes nothing, rather than vanishing into
+    Click's "No such command".
+    """
+    click.echo(EXPLORE_RETIRED.format(seed_id=seed_id), err=True)
+    sys.exit(1)
+
+
+REOPENABLE = (SeedStatus.DEFERRED, SeedStatus.RESOLVED, SeedStatus.ABANDONED)
+
+
+def _append_to_body(record: SeedRecord, text: str) -> None:
+    """Add ``text`` to the end of the body as its own paragraph.
+
+    rstrip first: a body read off disk ends with the file's trailing newline,
+    and concatenating onto it would separate the append with three newlines
+    instead of the one blank line an append means.
+    """
+    record.body = f"{record.body.rstrip()}\n\n{text}".strip()
+
+
+def reopen_note(record: SeedRecord, reason: str | None, date_str: str) -> str:
+    """The dated note ``seeds reopen`` appends before it clears the ruling.
+
+    The first line is ``REOPENED <date>``, with ``: <reason>`` when one was
+    given. The second line names the status the seed left, and the resolution
+    text when the seed had one, so the old ruling stays readable in the body.
+    """
+    head = f"REOPENED {date_str}: {reason}" if reason else f"REOPENED {date_str}"
+    previous = f"Previous status: {record.status.value}."
+    if record.resolution:
+        previous += f" Previous resolution: {record.resolution}"
+    return f"{head}\n{previous}"
+
+
 @main.command()
 @click.argument("seed_id")
+@click.option("--reason", "-r", help="Why the seed is open again")
 @pass_context
-def explore(ctx: Context, seed_id: str) -> None:
-    """Start exploring a seed (captured → exploring)."""
+def reopen(ctx: Context, seed_id: str, reason: str | None) -> None:
+    """Return a deferred, resolved or abandoned seed to captured.
+
+    Appends a dated REOPENED note to the body that records the previous status
+    and resolution, then clears the resolution and its timestamp. The note and
+    the status change are one write. A seed that is already open exits 1.
+
+    A --reason value that is exactly a seeds flag name is refused as a flag
+    swallowed by --reason; other text starting with "--" is recorded as written.
+    """
     store = ctx.get_store()
     record = get_seed_or_exit(store, seed_id)
+    _reject_swallowed_flag(
+        reason,
+        SwallowCopy(
+            option="--reason", takes="the reason", command=f"seeds reopen {record.id}"
+        ),
+    )
+    if record.status not in REOPENABLE:
+        click.echo(
+            f"Error: {record.id} is already open ({record.status.value}). "
+            "Nothing was changed.",
+            err=True,
+        )
+        sys.exit(1)
 
-    if record.status != SeedStatus.CAPTURED:
-        click.echo(f"Warning: Seed is {record.status.value}, not captured.")
-
-    record.status = SeedStatus.EXPLORING
-    # Leaving a terminal state clears the stamp: resolved_at is forbidden
-    # unless the status is terminal (docs/storage-format.md §3).
+    _append_to_body(record, reopen_note(record, reason, now_utc().strftime("%Y-%m-%d")))
+    record.status = SeedStatus.CAPTURED
+    record.resolution = ""
     record.resolved_at = None
     store.save(record)
-    click.echo(f"◐ {seed_id}: Now exploring")
+    click.echo(f"○ {seed_id}: Reopened (captured)")
+    if reason:
+        click.echo(f"  Reason: {reason}")
 
 
 @main.command()
@@ -1997,10 +2065,7 @@ def update(
         changed = True
 
     if append_text:
-        # rstrip first: a body read off disk ends with the file's trailing
-        # newline, and concatenating onto it would separate the append with
-        # three newlines instead of the one blank line an append means.
-        record.body = f"{record.body.rstrip()}\n\n{append_text}".strip()
+        _append_to_body(record, append_text)
         changed = True
 
     if edit is not None:

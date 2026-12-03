@@ -18,6 +18,7 @@ from seeds.models import (
     SeedMark,
     SeedStatus,
     SeedType,
+    now_utc,
 )
 from seeds.seedfile import SeedFileError, SeedRecord
 from seeds.store import SEEDS_DIR, Store, has_been_edited, new_record
@@ -789,17 +790,19 @@ class TestShowCommand:
 
 
 class TestStatusCommands:
-    """Tests for status change commands (explore, defer, resolve, abandon)."""
+    """Tests for status change commands (reopen, defer, resolve, abandon)."""
 
-    def test_explore_changes_status(self, cli_runner, env_with_seeds):
-        """Verify explore changes status to exploring."""
-        result = cli_runner.invoke(main, ["explore", "seed-test1"])
-        assert result.exit_code == 0
-        assert "Now exploring" in result.output
+    def test_reopen_returns_a_deferred_seed_to_captured(
+        self, cli_runner, env_with_seeds
+    ):
+        """reopen sets captured. It replaces explore's status-change test."""
+        result = cli_runner.invoke(main, ["reopen", "seed-test3"])
+        assert result.exit_code == 0, result.output
+        assert "Reopened" in result.output
 
-        store = _store()
-        seed = store.get("seed-test1")
-        assert seed.status == SeedStatus.EXPLORING
+        seed = _store().get("seed-test3")
+        assert seed.status == SeedStatus.CAPTURED
+        assert seed.resolved_at is None
 
     def test_defer_changes_status(self, cli_runner, env_with_seeds):
         """Verify defer changes status to deferred."""
@@ -1460,7 +1463,7 @@ class TestUpdateContentGuard:
     def test_guard_still_fires_after_a_status_change(self, cli_runner, initialized_env):
         """A status change leaves the body exactly as protected as before."""
         seed_id = self._create(cli_runner)
-        assert cli_runner.invoke(main, ["explore", seed_id]).exit_code == 0
+        assert cli_runner.invoke(main, ["defer", seed_id]).exit_code == 0
 
         result = cli_runner.invoke(main, ["update", seed_id, "-c", "wiped"])
         assert result.exit_code != 0
@@ -1485,7 +1488,7 @@ class TestUpdateContentGuard:
         """An edit to an empty seed does not arm the guard either."""
         jotted = cli_runner.invoke(main, ["jot", "A bodyless thought"])
         seed_id = _extract_jot_id(jotted.output)
-        assert cli_runner.invoke(main, ["explore", seed_id]).exit_code == 0
+        assert cli_runner.invoke(main, ["defer", seed_id]).exit_code == 0
 
         result = cli_runner.invoke(main, ["update", seed_id, "-c", "the body"])
         assert result.exit_code == 0, result.output
@@ -3949,15 +3952,141 @@ class TestEmptyStateLists:
         assert "No blocked seeds" in result.output
 
 
-class TestExploreWarning:
-    """Tests for explore warning when seed is not captured."""
+class TestExploreRetired:
+    """seeds explore is a refusing stub that names seeds reopen (seeds-acae).
 
-    def test_explore_non_captured_shows_warning(self, cli_runner, env_with_seeds):
-        """Verify explore warns when seed is not in captured state."""
-        result = cli_runner.invoke(main, ["explore", "seed-test2"])
+    These replace the tests of explore's old behaviour: its status change and
+    its warning on a seed that was not captured.
+    """
+
+    @pytest.mark.parametrize("seed_id", ["seed-test1", "seed-test2", "seed-test3"])
+    def test_explore_exits_1_and_changes_nothing(
+        self, cli_runner, env_with_seeds, seed_id
+    ):
+        path = env_with_seeds / SEEDS_DIR / "seeds" / f"{seed_id}.md"
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(main, ["explore", seed_id])
+
+        assert result.exit_code == 1
+        assert path.read_bytes() == before
+
+    def test_explore_names_reopen_with_the_id(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(main, ["explore", "seed-test3"])
+        assert result.stderr == (
+            "seeds explore is retired in 0.8.0. The `exploring` status is "
+            "gone. To return a deferred, resolved or abandoned seed to "
+            "captured, run: seeds reopen seed-test3\n"
+        )
+
+    def test_explore_is_hidden_from_help(self, cli_runner):
+        result = cli_runner.invoke(main, ["--help"])
         assert result.exit_code == 0
-        assert "Warning" in result.output
-        assert "not captured" in result.output
+        commands = {
+            line.split()[0]
+            for line in result.output.splitlines()
+            if line.startswith("  ")
+        }
+        assert "explore" not in commands
+        assert "reopen" in commands
+
+
+class TestReopen:
+    """seeds reopen returns a closed seed to captured (seeds-acae)."""
+
+    def _set(self, seed_id, status, resolution="", body=""):
+        store = _store()
+        record = store.get(seed_id)
+        record.status = status
+        record.resolution = resolution
+        record.body = body
+        record.resolved_at = (
+            record.updated_at if status.value in ("resolved", "abandoned") else None
+        )
+        store.save(record)
+
+    @pytest.mark.parametrize(
+        "status", [SeedStatus.DEFERRED, SeedStatus.RESOLVED, SeedStatus.ABANDONED]
+    )
+    def test_reopen_sets_captured_and_clears_the_ruling(
+        self, cli_runner, env_with_seeds, status
+    ):
+        self._set("seed-test1", status, resolution="Old ruling")
+
+        result = cli_runner.invoke(main, ["reopen", "seed-test1"])
+
+        assert result.exit_code == 0, result.output
+        seed = _store().get("seed-test1")
+        assert seed.status == SeedStatus.CAPTURED
+        assert seed.resolution == ""
+        assert seed.resolved_at is None
+
+    def test_reopen_records_the_old_ruling_in_the_body(
+        self, cli_runner, env_with_seeds
+    ):
+        self._set(
+            "seed-test1",
+            SeedStatus.RESOLVED,
+            resolution="Shipped in PR 42",
+            body="The deliberation.",
+        )
+
+        result = cli_runner.invoke(
+            main, ["reopen", "seed-test1", "-r", "PR 42 was reverted"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "Reason: PR 42 was reverted" in result.output
+        body = _store().get("seed-test1").body.rstrip("\n")
+        today = now_utc().strftime("%Y-%m-%d")
+        assert body == (
+            "The deliberation.\n\n"
+            f"REOPENED {today}: PR 42 was reverted\n"
+            "Previous status: resolved. Previous resolution: Shipped in PR 42"
+        )
+
+    def test_reopen_without_reason_or_resolution(self, cli_runner, env_with_seeds):
+        """No reason and no resolution: the note keeps the date and status."""
+        self._set("seed-test1", SeedStatus.DEFERRED)
+
+        result = cli_runner.invoke(main, ["reopen", "seed-test1"])
+
+        assert result.exit_code == 0, result.output
+        today = now_utc().strftime("%Y-%m-%d")
+        assert _store().get("seed-test1").body.rstrip("\n") == (
+            f"REOPENED {today}\nPrevious status: deferred."
+        )
+
+    def test_reopen_passes_check(self, cli_runner, env_with_seeds):
+        self._set("seed-test1", SeedStatus.RESOLVED, resolution="Done")
+        assert cli_runner.invoke(main, ["reopen", "seed-test1"]).exit_code == 0
+
+        result = cli_runner.invoke(main, ["check"])
+        assert result.exit_code == 0, result.output
+
+    @pytest.mark.parametrize("seed_id", ["seed-test1", "seed-test2"])
+    def test_reopen_refuses_an_open_seed(self, cli_runner, env_with_seeds, seed_id):
+        """captured, and exploring not yet migrated, are already open."""
+        path = env_with_seeds / SEEDS_DIR / "seeds" / f"{seed_id}.md"
+        before = path.read_bytes()
+
+        result = cli_runner.invoke(main, ["reopen", seed_id])
+
+        assert result.exit_code == 1
+        assert "already open" in result.stderr
+        assert path.read_bytes() == before
+
+    def test_reopen_refuses_a_swallowed_flag(self, cli_runner, env_with_seeds):
+        self._set("seed-test1", SeedStatus.RESOLVED, resolution="Done")
+
+        result = cli_runner.invoke(main, ["reopen", "seed-test1", "--reason", "--help"])
+
+        assert result.exit_code != 0
+        assert _store().get("seed-test1").status == SeedStatus.RESOLVED
+
+    def test_reopen_unknown_seed(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(main, ["reopen", "seed-nope"])
+        assert result.exit_code != 0
 
 
 class TestUpdateContentAndTags:

@@ -58,7 +58,7 @@ DATA_TOUCHING = [
     ("create", "--title", "A title"),
     ("update", "seeds-a1", "--append", "more"),
     ("resolve", "seeds-a1"),
-    ("explore", "seeds-a1"),
+    ("reopen", "seeds-a1"),
     ("defer", "seeds-a1"),
     ("abandon", "seeds-a1"),
     ("link", "seeds-a1", "--relates-to", "seeds-b2"),
