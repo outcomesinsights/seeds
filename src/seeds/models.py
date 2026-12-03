@@ -22,6 +22,23 @@ class SeedStatus(Enum):
     ABANDONED = "abandoned"  # Decided not to pursue
 
 
+class SeedMark(StrEnum):
+    """The closed set of command-set markers a seed file may carry (``marks``).
+
+    Separate from ``tags`` so that tags stay fully user-defined (ruled
+    2026-12-02, seeds-txeg). Only commands set a mark: ``seeds trellis`` sets
+    ``trellis`` and ``seeds resolve --asks-for-work`` sets ``asks-for-work``,
+    both from 0.8.0. A tag edit never touches one. An unknown value is a read
+    error, like an unknown status (docs/storage-format.md §3).
+
+    A ``StrEnum`` so a list of marks sorts and compares like the strings it
+    stores.
+    """
+
+    TRELLIS = "trellis"
+    ASKS_FOR_WORK = "asks-for-work"
+
+
 class SeedType(StrEnum):
     """The standard seed vocabulary — a suggestion, not a constraint.
 

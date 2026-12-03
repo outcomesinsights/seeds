@@ -187,13 +187,21 @@ def _changed(prev: _Snapshot, cur: _Snapshot) -> tuple[str, ...]:
             sorted(key for key, value in cur.fields.items() if value not in _EMPTY)
         )
     keys = set(prev.fields) | set(cur.fields)
-    return tuple(
-        sorted(
-            key
-            for key in keys
-            if prev.fields.get(key, "null") != cur.fields.get(key, "null")
-        )
-    )
+    return tuple(sorted(key for key in keys if _field_changed(prev, cur, key)))
+
+
+def _field_changed(prev: _Snapshot, cur: _Snapshot, key: str) -> bool:
+    """Whether ``key`` changed between two readable snapshots.
+
+    A key that only one side carries changed only when that side holds a value.
+    The pre-0.7 JSONL has no ``marks`` key, and the export always carries one
+    (``[]`` when empty), so without this every converted seed would report
+    ``marks`` as changed at the conversion boundary.
+    """
+    if key not in prev.fields or key not in cur.fields:
+        held = prev.fields.get(key, cur.fields.get(key))
+        return held not in _EMPTY
+    return prev.fields[key] != cur.fields[key]
 
 
 def _file_snapshot(root: Path, rev: str, relpath: str) -> _Snapshot:

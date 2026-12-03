@@ -1181,6 +1181,9 @@ def format_seed_detail(
     if record.tags:
         lines.append(f"  Tags: {', '.join(record.tags)}")
 
+    if record.marks:
+        lines.append(f"  Marks: {', '.join(str(mark) for mark in record.marks)}")
+
     if record.parent:
         lines.append(f"  Parent: {record.parent}")
 

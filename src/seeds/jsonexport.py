@@ -34,11 +34,12 @@ failure the strict reader exists to prevent. A refusal here is loud and total.
 
 **Field names carry over from the retired JSONL.** ``content``, ``seed_type``
 and the ``relationships`` mappings keep the names the pre-0.7 export used, so
-the queries written against that file keep running. ``parent`` and
-``converted_at`` are new because the seed files carry them and the old records
-did not. ``format_version`` is *not* emitted: this is a derived stream off a
-frozen format (§8), and a version discriminator on it would be a promise to
-keep versioning something that has no versions.
+the queries written against that file keep running. ``parent``,
+``converted_at`` and ``marks`` are new because the seed files carry them and the
+old records did not. ``marks`` is always a list, empty when the file has none.
+``format_version`` is *not* emitted: this is a derived stream off a frozen
+format (§8), and a version discriminator on it would be a promise to keep
+versioning something that has no versions.
 """
 
 from __future__ import annotations
@@ -88,6 +89,7 @@ def record_to_dict(record: SeedRecord) -> dict[str, Any]:
         "seed_type": record.seed_type,
         "parent": record.parent,
         "tags": list(record.tags),
+        "marks": [str(mark) for mark in record.marks],
         "created_at": _stamp(record.created_at),
         "updated_at": _stamp(record.updated_at),
         "resolved_at": _stamp(record.resolved_at),

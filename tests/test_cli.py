@@ -15,6 +15,7 @@ from seeds.cli import _seeds_flag_names, main
 from seeds.idgen import is_hash_suffix
 from seeds.models import (
     RelationType,
+    SeedMark,
     SeedStatus,
     SeedType,
 )
@@ -753,6 +754,21 @@ class TestShowCommand:
         assert result.exit_code == 0
         assert "Children:" in result.output
         assert "seed-test1.1" in result.output
+
+    def test_show_prints_marks_when_present(self, cli_runner, env_with_seeds):
+        store = _store()
+        record = store.get("seed-test1")
+        record.marks = [SeedMark.TRELLIS, SeedMark.ASKS_FOR_WORK]
+        store.save(record)
+
+        result = cli_runner.invoke(main, ["show", "seed-test1"])
+        assert result.exit_code == 0, result.output
+        assert "  Marks: trellis, asks-for-work\n" in result.output
+
+    def test_show_prints_no_marks_line_without_marks(self, cli_runner, env_with_seeds):
+        result = cli_runner.invoke(main, ["show", "seed-test1"])
+        assert result.exit_code == 0, result.output
+        assert "Marks:" not in result.output
 
 
 class TestStatusCommands:
@@ -2429,6 +2445,30 @@ class TestUpdateTagEdits:
         assert result.exit_code == 0, result.output
         assert self._tags_of(seed_id) == ["alpha", "beta", "gamma", "delta"]
         assert "1 added" in result.output
+
+    @pytest.mark.parametrize(
+        "flags",
+        [
+            ["--tags", "only,these"],
+            ["--add-tag", "delta"],
+            ["--remove-tag", "alpha"],
+            ["--add-tag", "trellis"],
+        ],
+    )
+    def test_tag_edits_never_touch_marks(self, cli_runner, initialized_env, flags):
+        """marks are kept apart from tags (seeds-txeg): no tag edit changes one."""
+        seed_id = self._create(cli_runner)
+        store = _store()
+        record = store.get(seed_id)
+        record.marks = [SeedMark.TRELLIS, SeedMark.ASKS_FOR_WORK]
+        store.save(record)
+
+        result = cli_runner.invoke(main, ["update", seed_id, *flags])
+        assert result.exit_code == 0, result.output
+        assert _store().get(seed_id).marks == [
+            SeedMark.TRELLIS,
+            SeedMark.ASKS_FOR_WORK,
+        ]
 
 
 class TestIdRefValidation:

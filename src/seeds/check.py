@@ -1167,6 +1167,7 @@ _COMPARED_FIELDS: tuple[tuple[str, str], ...] = (
     ("resolved_at", "resolved_at"),
     ("resolution", "resolution"),
     ("tags", "tags"),
+    ("marks", "marks"),
     ("relationships", "relationships"),
     ("converted_at", "converted_at"),
     ("body", "body"),
@@ -1287,13 +1288,14 @@ def _state_at_rev(root: Path, rev: str, reldir: str) -> dict[str, SeedRecord]:
 def _field_value(record: SeedRecord, attr: str) -> object:
     """One field, normalized so that only a real change reads as a change.
 
-    ``tags`` and ``relationships`` are compared order-insensitively. A reordered
-    block sequence is the same set of tags and the same set of edges, and a
-    detector that counted a reorder as a rewrite would report a mass change for
-    a no-op — the one thing this tier must never do, because it gates a commit.
+    ``tags``, ``marks`` and ``relationships`` are compared order-insensitively.
+    A reordered block sequence is the same set of values and the same set of
+    edges, and a detector that counted a reorder as a rewrite would report a
+    mass change for a no-op — the one thing this tier must never do, because it
+    gates a commit.
     """
     value = getattr(record, attr)
-    if attr == "tags":
+    if attr in ("tags", "marks"):
         return sorted(value)
     if attr == "relationships":
         return sorted(
