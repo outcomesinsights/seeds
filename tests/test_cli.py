@@ -650,11 +650,20 @@ class TestListCommand:
         assert "seed-test3" in result.output
 
     def test_list_filter_by_status(self, cli_runner, env_with_seeds):
-        """Verify list can filter by status."""
+        """Verify list can filter by status.
+
+        `--status captured` includes the retired `exploring` (seed-test2), and
+        `--status exploring` still finds only the unmigrated seed (seeds-a8sy).
+        """
         result = cli_runner.invoke(main, ["list", "--status", "captured"])
         assert result.exit_code == 0
         assert "seed-test1" in result.output
-        assert "seed-test2" not in result.output
+        assert "seed-test2" in result.output
+        assert "seed-test3" not in result.output
+        result = cli_runner.invoke(main, ["list", "--status", "exploring"])
+        assert result.exit_code == 0
+        assert "seed-test2" in result.output
+        assert "seed-test1:" not in result.output
 
     def test_list_since_includes_recent(self, cli_runner, env_with_seeds):
         """--since=1d should include seeds just created in the fixture."""
@@ -3624,11 +3633,12 @@ class TestReadyDeferredBlocked:
     """Tests for ready, deferred, and blocked commands."""
 
     def test_ready_shows_captured_seeds(self, cli_runner, env_with_seeds):
-        """Verify ready shows only captured seeds."""
+        """Verify ready shows captured seeds, and exploring ones as captured."""
         result = cli_runner.invoke(main, ["ready"])
         assert result.exit_code == 0
         assert "seed-test1" in result.output
-        assert "seed-test2" not in result.output  # exploring, not captured
+        assert "seed-test2" in result.output  # exploring reads as captured
+        assert "seed-test3" not in result.output  # deferred
 
     def test_deferred_shows_deferred_seeds(self, cli_runner, env_with_seeds):
         """Verify deferred shows only deferred seeds."""

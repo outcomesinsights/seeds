@@ -16,7 +16,7 @@ class SeedStatus(Enum):
     """Lifecycle states for a seed."""
 
     CAPTURED = "captured"  # Just jotted down, unexplored
-    EXPLORING = "exploring"  # Actively being developed
+    EXPLORING = "exploring"  # Legacy, read only: `seeds migrate` remaps it
     DEFERRED = "deferred"  # Backlogged for later
     RESOLVED = "resolved"  # Reached a conclusion
     ABANDONED = "abandoned"  # Decided not to pursue

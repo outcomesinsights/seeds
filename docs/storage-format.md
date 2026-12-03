@@ -275,6 +275,20 @@ A **closed** set. Exactly one of:
 
 `resolved` and `abandoned` are the terminal states.
 
+`exploring` is **legacy and read only** from 0.8.0 (@aguynamedryan, ruled
+2026-12-02 in `seeds-txeg`). No command writes it. A command that saves an
+exploring seed for another reason leaves the status as it is. `seeds list` and
+`seeds ready` treat an exploring seed as `captured`, and `seeds check` names
+each one in a notice that never fails. `seeds migrate` remaps every exploring
+seed to `captured` and does not change `updated_at`.
+
+The reason: a status should record an event, not a condition. An event state
+is set at one moment and stays true, such as created, ruled, dropped or
+deferred. A condition state, such as "being worked on now", is true only while
+it lasts, and somebody must remove it when it ends. Nobody did: 17 of 30
+exploring seeds on titan had not been updated in 45 days. Activity is visible
+in `updated_at`, so seeds infers it and does not store it.
+
 The vocabulary is closed and stays closed. This asymmetry with `type` is
 deliberate: `status` values drive `list`, `ready`, `blocked`, and every
 lifecycle transition, where `type` drives almost nothing. Recorded in
@@ -356,7 +370,9 @@ The set of values is **closed**. Exactly these values are legal:
 
 An unknown value is a **read error**, like an unknown `status`.
 
-- `trellis` is set by `seeds trellis`.
+- `trellis` is set by `seeds trellis`. `seeds migrate` also sets it, and
+  removes a `trellis` tag, on a seed whose `resolution` starts with
+  `Recorded as a trellis in`. A `trellis` tag on any other seed stays a tag.
 - `asks-for-work` is set by `seeds resolve --asks-for-work`.
 
 Both commands set their mark from 0.8.0. The 0.7.4 reader accepts the field
