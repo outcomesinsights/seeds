@@ -111,13 +111,13 @@ Answer the user's reply as a discussion. Push back where the evidence disagrees 
 
 When the discussion settles, state the ruling you will record in one line of plain text, with its reason. For example: "Record: defer seeds-ab12 (one file per seed), because the release does not need it. OK?" The dispositions are:
 
-- **Resolve**: the deliberation is complete.
-- **Defer**: park it, because it is not for now.
-- **Abandon**: drop it.
-- **Keep exploring**: leave it open.
-- **Promote to a bead**: the seed is ready to build.
+- **Resolve**: a ruling exists, so the discussion is over. Resolve even if nothing is built yet. If the ruling asks for something to be built, add `--asks-for-work`.
+- **Defer**: a decision to wait until a stated condition holds. Not for a seed that nobody has looked at yet.
+- **Abandon**: drop it without a ruling. If a newer seed replaces it, supersede it instead.
+- **Keep it open**: no ruling yet, so it stays `captured`.
+- **Promote to a bead**: the seed is ready to build. The seeds-to-beads skill resolves it with `--asks-for-work`.
 
-Name the consequences that the user cannot see. Only `resolved` and `abandoned` are terminal. One open child keeps its parent blocked, and a deferral does not change that.
+Name the consequences that the user cannot see. Only `resolved` and `abandoned` are terminal. A `captured` child, a `captured` question seed, or an `## Open questions` list with no RULED line after it holds the parent open, and `seeds resolve` refuses it. A deferred child or question seed does not hold the parent open.
 
 Write nothing until the user agrees. A reply that changes the ruling is a new proposal, so confirm it again. "No ruling yet" is a valid result, and the seed stays open.
 
@@ -127,10 +127,11 @@ Write back before you present the next seed. Record the reasoning from the discu
 
 - **An answer to a question seed:** `seeds answer <question-id> "<answer>"`.
 - **The reasoning:** `seeds update <id> --append -` with a note that starts `RULED YYYY-MM-DD:`.
-- **Resolve:** `seeds resolve <id> -r "<what was decided>"`.
+- **Resolve:** `seeds resolve <id> -r "<the ruling>"`, in the same turn as the ruling. Add `--asks-for-work` when beads will follow.
 - **Defer:** `seeds defer <id> -r "revisit when <condition>"`. The reason is required and says when to revisit. `defer` appends it to the body as a dated `DEFERRED YYYY-MM-DD:` line.
 - **Abandon:** `seeds abandon <id> -r "<reason>"`.
-- **Keep exploring:** `seeds explore <id>` if the seed is still `captured`.
+- **Supersede:** `seeds supersede <old> --by <new>` when a newer seed replaces this one.
+- **Keep it open:** change no status. Append the discussion so far, and leave any unruled question under `## Open questions`.
 - **Promote to a bead:** follow the seeds:seeds-to-beads skill for this seed.
 
 Leave anything the user did not rule on untouched. "No answer yet" is a valid result, and the seed stays open.

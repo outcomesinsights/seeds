@@ -42,7 +42,7 @@ How to ask:
 What to do with the answer:
 
 - Record the ruling in the bead as a locked decision **in the user's own words**, with its rationale — the same bar as *Capturing intent* below. Getting the judgment into the bead intact was the point of asking.
-- If the answer settles something the originating seed had open, carry it back — `seeds answer <q-id> "…"`, or a note on the seed. The deliberation record shouldn't end up poorer than the beads it produced.
+- If the answer settles something the originating seed had open, carry it back: append a dated `RULED YYYY-MM-DD (who): …` line after its `## Open questions` list, or `seeds answer <q-id> "…"` for an existing question seed. The deliberation record shouldn't end up poorer than the beads it produced.
 
 ## `--autonomous`: convert in one pass
 
