@@ -64,6 +64,18 @@ a gap longer than the window silently misses its early span, so the window used
 is ALWAYS printed — that line is the only thing standing between the operator
 and an invisible hole in the sweep.
 
+**A resolved seed can still have work to record.** ``resolved`` means the
+discussion is over, not that code shipped (ruled 2026-12-02, seeds-txeg and
+seeds-g885). An agent resolves a seed in the turn the ruling arrives, so the
+normal order is: the seed is resolved first, and its beads close later. A
+resolved seed that a closed bead names on its ``Source:`` line therefore goes
+to a second pile of ``(seed, bead)`` pairs: append what shipped. The pair
+leaves the pile when the seed's body or resolution names the bead, because
+that ID is the record that the shipped note exists. Only ``Source:`` lineage
+feeds this pile. Built on prose mentions it was mostly noise (44 of 48 here,
+95 of 108 in code_set_catalog), so a prose match of a resolved seed stays in
+the withheld pile. An abandoned seed never enters it.
+
 **This verb writes nothing.** It reads and prints, like ``winnow``.
 """
 
@@ -77,7 +89,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from seeds.models import find_id_ref_candidates, now_utc
+from seeds.models import SeedStatus, find_id_ref_candidates, now_utc
 from seeds.seedfile import SeedRecord, is_valid_id
 from seeds.store import TERMINAL_STATUSES
 
@@ -158,6 +170,20 @@ class Candidate:
         return max(dated) if dated else None
 
 
+@dataclass(frozen=True)
+class ShippedPair:
+    """A resolved seed, and a closed bead whose ``Source:`` line names it.
+
+    The seed's body and resolution do not name the bead yet, so no note
+    records what the bead shipped. The skill verifies the bead's work against
+    code and then appends that note.
+    """
+
+    seed_id: str
+    seed_title: str
+    bead: BeadRef
+
+
 @dataclass
 class CandidatesReport:
     """What the sweep found, and what it deliberately did not offer."""
@@ -167,10 +193,14 @@ class CandidatesReport:
     beads_in: int = 0
     beads_in_window: int = 0
     candidates: list[Candidate] = field(default_factory=list)
+    #: Resolved seeds named on the ``Source:`` line of a closed bead that the
+    #: seed does not name yet. Each pair needs a note that says what shipped.
+    resolved_shipped: list[ShippedPair] = field(default_factory=list)
     #: Seeds named on a ``Context:`` line and nowhere stronger. Withheld on
     #: purpose; reported so the withholding is visible rather than silent.
     cited_only: list[str] = field(default_factory=list)
-    #: Referenced seeds already resolved or abandoned — nothing left to close.
+    #: Referenced seeds already resolved or abandoned, with no shipped note
+    #: due. A seed in :attr:`resolved_shipped` is not repeated here.
     already_terminal: list[str] = field(default_factory=list)
     #: Tokens that named neither a live seed nor a bead. Usually a seed from
     #: another project's store quoted in prose, sometimes a hallucinated ID.
@@ -258,6 +288,17 @@ def misplaced_lineage(record: BeadRecord) -> list[tuple[str, str]]:
             continue
         found.extend((name, m.group(0).strip()) for m in _LINEAGE_RE.finditer(text))
     return found
+
+
+def _names_id(text: str, an_id: str) -> bool:
+    """Whether ``text`` names ``an_id`` as a whole token.
+
+    The boundaries are the ones :func:`seeds.models.find_id_ref_candidates`
+    uses, plus one rule: ``seeds-abc`` is not named by ``seeds-abc.1``, which
+    is a different (child) ID. A sentence-ending period still counts.
+    """
+    pattern = rf"(?<![a-zA-Z0-9-]){re.escape(an_id)}(?![a-zA-Z0-9-])(?!\.\d)"
+    return re.search(pattern, text) is not None
 
 
 def _closed_at(record: BeadRecord) -> datetime | None:
@@ -354,6 +395,8 @@ def find_candidates(
     cited_only: set[str] = set()
     terminal: set[str] = set()
     unresolved: set[str] = set()
+    # (seed id, bead id) -> pair. Keyed so one bead read twice adds one pair.
+    shipped: dict[tuple[str, str], ShippedPair] = {}
 
     for record in records:
         # Every record contributes its ID to `bead_ids` above, but only a
@@ -406,6 +449,15 @@ def find_candidates(
             if seed is None:
                 unresolved.add(ref)
                 continue
+            if (
+                evidence == EVIDENCE_SOURCE
+                and seed.status == SeedStatus.RESOLVED
+                and not _names_id(f"{seed.body}\n{seed.resolution}", bead_id)
+            ):
+                shipped[(ref, bead_id)] = ShippedPair(
+                    seed_id=ref, seed_title=seed.title, bead=bead
+                )
+                continue
             if seed.status in TERMINAL_STATUSES:
                 terminal.add(ref)
                 continue
@@ -436,8 +488,17 @@ def find_candidates(
             c.seed_id,
         )
     )
+    # Most recently closed first, then by ID, the same order as candidates.
+    report.resolved_shipped = sorted(
+        shipped.values(),
+        key=lambda p: (
+            -(p.bead.closed_at.timestamp() if p.bead.closed_at else 0),
+            p.seed_id,
+            p.bead.bead_id,
+        ),
+    )
     report.cited_only = sorted(cited_only - set(hits))
-    report.already_terminal = sorted(terminal)
+    report.already_terminal = sorted(terminal - {p.seed_id for p in shipped.values()})
     report.unresolved_refs = sorted(unresolved)
     return report
 
@@ -467,6 +528,20 @@ def report_as_dict(report: CandidatesReport) -> dict[str, Any]:
                 ],
             }
             for c in report.candidates
+        ],
+        "resolved_shipped": [
+            {
+                "seed_id": p.seed_id,
+                "title": p.seed_title,
+                "bead": {
+                    "id": p.bead.bead_id,
+                    "title": p.bead.title,
+                    "closed_at": p.bead.closed_at.isoformat()
+                    if p.bead.closed_at
+                    else None,
+                },
+            }
+            for p in report.resolved_shipped
         ],
         "cited_only": report.cited_only,
         "already_terminal": report.already_terminal,
@@ -505,6 +580,12 @@ def format_report(report: CandidatesReport) -> str:
             "hand before reading this as nothing to reconcile."
         )
         lines.append("")
+    elif not report.candidates and report.resolved_shipped:
+        lines.append(
+            "No open candidate seeds. Resolved seeds below still need a note "
+            "on what shipped."
+        )
+        lines.append("")
     elif not report.candidates:
         lines.append("No candidate seeds — nothing to reconcile in this window.")
     for c in report.candidates:
@@ -524,8 +605,20 @@ def format_report(report: CandidatesReport) -> str:
         lines.append(
             "A [prose] candidate was found by text-matching a seed ID out of a "
             "bead's text. That a bead MENTIONS a seed is not evidence it "
-            "implemented one — verify against shipped code before resolving."
+            "implemented one — verify against shipped code before you record "
+            "it as shipped."
         )
+        lines.append("")
+
+    if report.resolved_shipped:
+        lines.append("Resolved, and a Source: bead closed since: append what shipped")
+        for p in report.resolved_shipped:
+            closed = (
+                f" (closed {p.bead.closed_at.date().isoformat()})"
+                if p.bead.closed_at
+                else ""
+            )
+            lines.append(f"    {p.seed_id}  {p.bead.bead_id}{closed}  {p.seed_title}")
         lines.append("")
 
     if report.cited_only:
