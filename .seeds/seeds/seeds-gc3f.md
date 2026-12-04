@@ -4,7 +4,7 @@ title: Should seeds refuse writes in a primary checkout by default, with an env 
 status: captured
 type: question
 created_at: 2026-12-04T14:07:38.327307+00:00
-updated_at: 2026-12-04T14:07:38.327307+00:00
+updated_at: 2026-12-04T14:42:00.160657+00:00
 ---
 
 Question from Ryan (2026-12-04): should seeds itself have a directive to use worktrees for any seeds modification by default, with an environment variable (or similar) needed to override it?
@@ -33,3 +33,5 @@ On 2026-12-04 home-manager deployed a Claude Code PreToolUse hook (bead hm-2fyd)
 
 - Should seeds:tend, seeds-to-beads and the other skills change, or do they already run seeds from the worktree path? Measure this before ruling.
 - Cross-repo filing: under (a), a session in repo A cannot write a seed into repo B's primary checkout. It must message B's session instead, as 23% of the messages already do.
+
+UPDATE 2026-12-04 (Ryan, from home-manager): Ryan wants this offered to the seeds project as a suggestion, not ruled from home-manager. It stays an open question for the seeds project to decide.
