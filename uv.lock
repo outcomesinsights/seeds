@@ -343,16 +343,16 @@ wheels = [
 
 [[package]]
 name = "mdformat-frontmatter"
-version = "2.2.0"
+version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mdformat" },
     { name = "mdit-py-plugins" },
     { name = "ruamel-yaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/dd/6e5d98bd900213b7f619c9df97abc05e9cd16232e9f7aef94d8032203de9/mdformat_frontmatter-2.2.0.tar.gz", hash = "sha256:5559bfeb187354ab1dfba81fb85af3f9dda44fd38a893a842761564b9394bb6a", size = 9447, upload-time = "2026-10-27T06:37:16.508Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ca/f8/a142b05032917f39c1aae3295404b0d58e2e4821e71b9e755035e1e58858/mdformat_frontmatter-2.3.0.tar.gz", hash = "sha256:bc0a1c5145a2c2902725e203be072a41cf099e2cf24341437009b17dffb89450", size = 10107, upload-time = "2026-12-21T05:29:16.868Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/40/06/0c90c4ec435c5f179fdafc265689868893707f4c7cea3aa687c8f92ae6e9/mdformat_frontmatter-2.2.0-py3-none-any.whl", hash = "sha256:3ec539929a9ee4937a14c9f5483b3af4145003f68da9db94fb883ad341b04ce8", size = 4939, upload-time = "2026-10-27T06:37:15.175Z" },
+    { url = "https://files.pythonhosted.org/packages/92/eb/31c67db56a4bc284b1bbfc94cd2e8cfca1e5c858c7c26ed63145d3e3d814/mdformat_frontmatter-2.3.0-py3-none-any.whl", hash = "sha256:e98bf07bccf3edf67317909dafb13103250dfe886d9cb32906cfe8011c2c9633", size = 5120, upload-time = "2026-12-21T05:29:15.786Z" },
 ]
 
 [[package]]
@@ -561,7 +561,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "mdformat-frontmatter", specifier = "==2.2.0" },
+    { name = "mdformat-frontmatter", specifier = "==2.3.0" },
     { name = "mypy", specifier = ">=2.4.0" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
